@@ -66,6 +66,14 @@ function check_app_upgrade_task {
 }
 Register 'check_app_upgrade_task'
 
+function check_app_upgrade_admin_task {
+    $ErrorActionPreference = 'Continue'   # local: schtasks' stderr must not become a FAIL (PowerShell 5.1)
+    & schtasks /query /tn 'develop-env desktop app upgrade (admin)' *> $null
+    if ($LASTEXITCODE -eq 0) { return $null }
+    return @{ Status = 'WARN'; Reason = 'elevated upgrade task not set up, so machine-wide installs are upgraded by hand; to set it up, in an elevated PowerShell: & "$HOME\.local\bin\desktop-app-upgrade.ps1" -RegisterMachineTask' }
+}
+Register 'check_app_upgrade_admin_task'
+
 function check_nerd_font {
     foreach ($d in @((Join-Path "$env:LOCALAPPDATA" 'Microsoft\Windows\Fonts'), (Join-Path "$env:WINDIR" 'Fonts'))) {
         if (Test-Path (Join-Path $d 'JetBrainsMonoNerdFont-Regular.ttf')) { return $null }

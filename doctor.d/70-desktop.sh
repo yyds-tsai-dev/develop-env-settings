@@ -45,8 +45,8 @@ check_claude_app() {
 register check_claude_app
 
 check_codex_app() {
-  _app_bundle Codex && return 0
-  echo "Codex app missing (brew install --cask --appdir=~/Applications codex-app)"; return 3
+  _app_bundle ChatGPT || _app_bundle Codex && return 0   # Codex.app: the discontinued codex-app cask
+  echo "Codex app missing (brew install --cask --appdir=~/Applications chatgpt)"; return 3
 }
 register check_codex_app
 

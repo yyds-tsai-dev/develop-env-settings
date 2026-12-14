@@ -1,11 +1,12 @@
 {{- if and .isDesktop (eq .chezmoi.os "darwin") -}}
 #!/bin/sh
-# macOS Desktop: WezTerm, VS Code, the Claude app and the Codex app (Homebrew
-# casks into ~/Applications), git and gh (Homebrew), and JetBrainsMono Nerd
-# Font (latest Nerd Fonts release) into ~/Library/Fonts. VS Code, the Claude
-# app, the Codex app and Docker Desktop update themselves on macOS (their casks
-# are auto_updates), so nothing here upgrades them. No admin rights: what needs
-# them (installing Homebrew, the Command Line Tools, Docker Desktop) is printed
+# macOS Desktop: WezTerm, VS Code, the Claude app and the Codex app (cask
+# chatgpt: codex-app is discontinued; Homebrew casks into ~/Applications), git
+# and gh (Homebrew), and JetBrainsMono Nerd Font (latest Nerd Fonts release)
+# into ~/Library/Fonts. VS Code, the Claude app, the Codex app and Docker
+# Desktop update themselves on macOS (their casks are auto_updates), so nothing
+# here upgrades them. No admin rights: what needs them (installing Homebrew,
+# the Command Line Tools, Docker Desktop) is printed
 # as commands at the end. Already installed
 # pieces are skipped. Warns and exits 0 on any failure; never aborts apply.
 # The brew marker changes when Homebrew is installed, and a failed brew install
@@ -36,7 +37,7 @@ if [ -n "$BREW" ]; then
             || "$BREW" install "$f" || fail "brew install $f failed (bin/update retries)"
     done
     mkdir -p "$HOME/Applications"
-    for c in wezterm visual-studio-code claude codex-app; do
+    for c in wezterm visual-studio-code claude chatgpt; do
         "$BREW" list --cask "$c" >/dev/null 2>&1 \
             || "$BREW" install --cask --appdir="$HOME/Applications" "$c" \
             || fail "brew install --cask $c failed (bin/update retries)"

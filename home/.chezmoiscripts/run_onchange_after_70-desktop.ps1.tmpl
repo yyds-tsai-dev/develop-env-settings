@@ -1,15 +1,20 @@
 {{- if and .isDesktop (eq .chezmoi.os "windows") -}}
 # Windows Desktop: WezTerm, git, gh, VS Code, the Claude app and the Codex app
 # (winget's OpenAI.ChatGPT) through winget in user scope, and JetBrainsMono
-# Nerd Font (latest Nerd Fonts release) into the per-user font dir. No admin
-# rights: a package whose installer has no user scope (Docker Desktop always)
-# is printed, at the end, as the elevated winget command to run. Already
-# installed packages are skipped here; ~/.local/bin/desktop-app-upgrade.ps1
-# upgrades them, Docker Desktop and the other winget tools it lists: Bootstrap
-# runs it after every apply, and the per-user scheduled task registered below
-# runs it every 5 days (no admin). Never aborts apply. A failed font download or task
-# registration leaves a retry marker with a fresh nonce, so the next apply
-# reruns this after every failure; a clean run removes it.
+# Nerd Font (latest Nerd Fonts release) into the per-user font dir. Installs
+# never elevate: a package whose installer has no user scope (Docker Desktop
+# always) is printed, at the end, as the elevated winget command to run.
+# Already installed packages are skipped here;
+# ~/.local/bin/desktop-app-upgrade.ps1 upgrades them, Docker Desktop and the
+# other winget tools it lists: Bootstrap runs it after every apply, and the
+# per-user scheduled task registered below runs it every 5 days (no admin).
+# Machine-wide installs are upgraded by a second, elevated scheduled task: this
+# script sets it up behind one UAC prompt (asked again only when the upgrade
+# script changes; declining keeps those upgrades manual). Never aborts apply. A
+# failed font download or per-user task registration leaves a retry marker
+# with a fresh nonce, so the next apply reruns this after every failure; a
+# clean run removes it.
+# upgrade script: {{ include "dot_local/bin/desktop-app-upgrade.ps1" | sha256sum }}
 {{ template "retry-marker" (dict "chezmoi" .chezmoi "name" "70-desktop") }}
 $ErrorActionPreference = 'Continue'
 {{ template "retry-ps1" "70-desktop" }}
@@ -39,7 +44,8 @@ if (Get-Command winget -ErrorAction SilentlyContinue) {
 
 # --- desktop app upgrade every 5 days (per-user scheduled task, no admin) ---
 # 04:00, or as soon as the person is logged on after a missed start: mostly
-# before the apps are open, and desktop-app-upgrade.ps1 skips a running app.
+# before the apps are open; desktop-app-upgrade.ps1 closes a running app for
+# its upgrade.
 try {
     $upgrade = Join-Path $HOME '.local\bin\desktop-app-upgrade.ps1'
     $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$upgrade`""
@@ -49,6 +55,68 @@ try {
 } catch {
     Write-Warning "could not register the desktop app upgrade task (re-running the bootstrap one-liner retries): $_"
     $failed = $true
+}
+
+# --- machine-wide upgrades: an elevated scheduled task, set up behind one UAC prompt ---
+# Up to date when the task exists and its admin-protected copy of the upgrade
+# script is the managed one. A declined prompt is not retried (no nagging at
+# every update); Doctor warns and names the command.
+$machineTask = 'develop-env desktop app upgrade (admin)'
+$protected = Join-Path $env:ProgramFiles 'develop-env\desktop-app-upgrade.ps1'
+& schtasks /query /tn $machineTask *> $null
+$current = ($LASTEXITCODE -eq 0) -and (Test-Path $protected) -and (Test-Path $upgrade) -and
+    ((Get-FileHash $protected).Hash -eq (Get-FileHash $upgrade).Hash)
+if (-not $current -and (Test-Path $upgrade)) {
+    $elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    # the Administrators SID is in the token (deny-only until elevated) only for an administrator
+    $isAdmin = [bool]((& (Join-Path $env:SystemRoot 'System32\whoami.exe') /groups /fo csv) -match 'S-1-5-32-544')
+    try {
+        if ($elevated) {
+            & $upgrade -RegisterMachineTask
+            if ($LASTEXITCODE -ne 0) { throw 'the registration failed' }
+        } elseif ({{ if .ci }}$true{{ else }}$false{{ end }}) {
+            Write-Warning 'CI without elevation: the elevated upgrade task is not set up'
+        } elseif ($isAdmin) {
+            Write-Output 'Windows asks once for admin rights (UAC): it sets up the scheduled task that upgrades machine-wide installs without asking again. Declining keeps those upgrades manual.'
+            $p = Start-Process -FilePath 'powershell.exe' -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList "-NoLogo -NoProfile -ExecutionPolicy Bypass -File `"$upgrade`" -RegisterMachineTask"
+            if ($p.ExitCode -ne 0) { throw 'the registration failed' }
+        } else {
+            Write-Warning 'this account is not an administrator: machine-wide installs are upgraded by hand (their commands are printed)'
+        }
+    } catch {
+        Write-Warning "elevated upgrade task not set up, machine-wide installs are upgraded by hand: $_"
+    }
+}
+
+# --- machine-wide upgrades: an elevated scheduled task, set up behind one UAC prompt ---
+# Up to date when the task exists and its admin-protected copy of the upgrade
+# script is the managed one. A declined prompt is not retried (no nagging at
+# every update); Doctor warns and names the command.
+$machineTask = 'develop-env desktop app upgrade (admin)'
+$protected = Join-Path $env:ProgramFiles 'develop-env\desktop-app-upgrade.ps1'
+& schtasks /query /tn $machineTask *> $null
+$current = ($LASTEXITCODE -eq 0) -and (Test-Path $protected) -and (Test-Path $upgrade) -and
+    ((Get-FileHash $protected).Hash -eq (Get-FileHash $upgrade).Hash)
+if (-not $current -and (Test-Path $upgrade)) {
+    $elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    # the Administrators SID is in the token (deny-only until elevated) only for an administrator
+    $isAdmin = [bool]((& (Join-Path $env:SystemRoot 'System32\whoami.exe') /groups /fo csv) -match 'S-1-5-32-544')
+    try {
+        if ($elevated) {
+            & $upgrade -RegisterMachineTask
+            if ($LASTEXITCODE -ne 0) { throw 'the registration failed' }
+        } elseif ({{ if .ci }}$true{{ else }}$false{{ end }}) {
+            Write-Warning 'CI without elevation: the elevated upgrade task is not set up'
+        } elseif ($isAdmin) {
+            Write-Output 'Windows asks once for admin rights (UAC): it sets up the scheduled task that upgrades machine-wide installs without asking again. Declining keeps those upgrades manual.'
+            $p = Start-Process -FilePath 'powershell.exe' -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList "-NoLogo -NoProfile -ExecutionPolicy Bypass -File `"$upgrade`" -RegisterMachineTask"
+            if ($p.ExitCode -ne 0) { throw 'the registration failed' }
+        } else {
+            Write-Warning 'this account is not an administrator: machine-wide installs are upgraded by hand (their commands are printed)'
+        }
+    } catch {
+        Write-Warning "elevated upgrade task not set up, machine-wide installs are upgraded by hand: $_"
+    }
 }
 
 # --- JetBrainsMono Nerd Font (per-user fonts, no admin) ---

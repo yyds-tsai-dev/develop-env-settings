@@ -56,7 +56,7 @@ Migration notes: Codex asks once to re-trust the codebase-memory hooks (now bare
 | Task | Command |
 |---|---|
 | Update everything to latest | `bin/update` (Windows: re-run the `irm ... \| iex` one-liner) |
-| Upgrade the Desktop apps and winget tools (VS Code, Claude app, Codex app, Docker Desktop, WezTerm, git, gh, PowerShell, Node.js, Go, Bun, Oh My Posh) | Windows: every update runs `~/.local/bin/desktop-app-upgrade.ps1` (winget), and a per-user scheduled task runs it every 5 days at 04:00 or at the next logon after that; a running app is skipped, and a machine-wide install (it needs admin rights) only has its elevated command printed. macOS: the apps update themselves |
+| Upgrade the Desktop apps and winget tools (VS Code, Claude app, Codex app, Docker Desktop, WezTerm, git, gh, PowerShell, Node.js, Go, Bun, Oh My Posh, PowerToys, Notion, Discord) | Windows: every update runs `~/.local/bin/desktop-app-upgrade.ps1` (winget), and a per-user scheduled task runs it every 5 days at 04:00 or at the next logon after that. A running app is closed for its upgrade (with the sessions in it, and it is not started again); only the app the update was started from is left alone. Machine-wide installs are upgraded by an elevated scheduled task set up behind one UAC prompt (declined: their elevated commands are printed). macOS: the apps update themselves |
 | Pull machine changes back | `bin/capture` (prints `git diff --stat`; never commits, review and commit yourself) |
 | Check the machine | `bin/doctor` (`--ci` skips login and Secret checks) |
 | Remove old tools apply left behind | `bin/cleanup` |

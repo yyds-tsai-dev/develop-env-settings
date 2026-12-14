@@ -246,7 +246,7 @@ EOF
   head -n1 "$f" | grep -q '^#!/bin/sh'
   sh -n "$f"
   grep -q 'install --cask --appdir="$HOME/Applications"' "$f"
-  for p in wezterm visual-studio-code claude codex-app git gh; do grep -qw "$p" "$f"; done
+  for p in wezterm visual-studio-code claude chatgpt git gh; do grep -qw "$p" "$f"; done
   # Docker Desktop is never installed here, only printed with the admin steps
   grep -qx '  brew install --cask docker-desktop"' "$f"
   [ "$(grep -c 'docker-desktop' "$f")" -eq 2 ]
@@ -325,6 +325,10 @@ EOF
   # the upgrade task runs the managed script every 5 days
   grep -q "Register-ScheduledTask -TaskName 'develop-env desktop app upgrade'" "$f"
   grep -qF "New-ScheduledTaskTrigger -Daily -DaysInterval 5 " "$f"
+  # the elevated task: set up through the managed script, rerun when that script changes
+  grep -qF -- '-RegisterMachineTask' "$f"
+  grep -qF -- '-Verb RunAs' "$f"
+  grep -q '^# upgrade script: [0-9a-f]\{64\}$' "$f"
   grep -qF 'desktop-app-upgrade.ps1' "$f"
   grep -q 'LOCALAPPDATA' "$f"
   ! grep -qi 'runas\|sudo ' "$f"
@@ -344,42 +348,131 @@ EOF
   done
 }
 
-@test "desktop-app-upgrade.ps1 upgrades only a per-user install that has an upgrade and is not running" {
-  command -v pwsh >/dev/null 2>&1 || skip "pwsh not installed"
-  # Stubs: every listed package but the Codex app has an upgrade. VS Code is
-  # running, and so is Claude Code's CLI (claude.exe), which is not the Claude
-  # app. Docker Desktop and Git are machine-wide installs (HKLM).
-  cat > "$SB/run.ps1" <<'PSEOF'
+# upgrade_stubs TASK_EXIT: $SB/run.ps1 runs desktop-app-upgrade.ps1 (arguments
+# passed on) with stubs. Every listed package but the Codex app has an upgrade.
+# Running: VS Code (111), Claude Code's CLI claude.exe (222), which is not the
+# Claude app, WezTerm (333) and Git Bash (444). Docker Desktop and Git are
+# machine-wide installs (HKLM). A closed process is gone at once. T_PARENT is
+# the pid this run was started from (unset: none of them). schtasks exits
+# TASK_EXIT (0: the elevated task exists) and records /run. The winget package
+# dir is $SB/pkg; Program Files is $SB/pf.
+upgrade_stubs() {
+  cat > "$SB/run.ps1" <<PSEOF
+\$env:ProgramFiles = \$env:T_PF
 function winget {
-    if ($args[0] -eq 'list') { if ($args[2] -ne 'OpenAI.ChatGPT') { "Name $($args[2]) 1.0 2.0 winget" }; return }
-    Add-Content -Path $env:T_CALLS -Value ($args -join ' ')
-    $global:LASTEXITCODE = 0
+    if (\$args[0] -eq 'list') { if (\$args[2] -ne 'OpenAI.ChatGPT') { "Name \$(\$args[2]) 1.0 2.0 winget" }; return }
+    Add-Content -Path \$env:T_CALLS -Value (\$args -join ' ')
+    \$global:LASTEXITCODE = 0
 }
+function schtasks {
+    if (\$args[0] -eq '/run') { Add-Content -Path \$env:T_CALLS -Value "schtasks \$(\$args -join ' ')" }
+    \$global:LASTEXITCODE = $1
+}
+function Get-ScheduledTask { [pscustomobject]@{ State = 'Ready' } }
+function Start-Sleep { }
+function Get-AppxPackage { [pscustomobject]@{ Version = '1.0'; InstallLocation = \$env:T_PKG } }
 function Get-Process {
-    [pscustomobject]@{ Path = 'C:\Users\x\AppData\Local\Programs\Microsoft VS Code\Code.exe' }
-    [pscustomobject]@{ Path = 'C:\Users\x\.local\bin\claude.exe' }
+    if (\$args -contains '-Id') { return }
+    \$all = @{ 111 = 'C:\Users\x\AppData\Local\Programs\Microsoft VS Code\Code.exe'; 222 = 'C:\Users\x\.local\bin\claude.exe'
+              333 = 'C:\Users\x\AppData\Local\Programs\WezTerm\wezterm-gui.exe'; 444 = 'D:\Git\usr\bin\bash.exe' }
+    foreach (\$id in \$all.Keys) {
+        \$o = [pscustomobject]@{ Id = \$id; Path = \$all[\$id] }
+        \$o | Add-Member -MemberType ScriptMethod -Name CloseMainWindow -Value { Add-Content -Path \$env:T_CALLS -Value "close \$(\$this.Path)"; \$true }
+        \$o
+    }
 }
+function Get-CimInstance { [pscustomobject]@{ ProcessId = \$PID; ParentProcessId = \$env:T_PARENT } }
 function Get-ItemProperty {
     [pscustomobject]@{ DisplayName = 'Docker Desktop' }
     [pscustomobject]@{ DisplayName = 'Git' }
     [pscustomobject]@{ DisplayName = 'GitHub Desktop' }
 }
-& $env:T_SCRIPT
-exit $LASTEXITCODE
+& \$env:T_SCRIPT @args
+exit \$LASTEXITCODE
 PSEOF
-  : > "$SB/calls"
-  T_CALLS="$SB/calls" T_SCRIPT="$REPO_ROOT/home/dot_local/bin/desktop-app-upgrade.ps1" run pwsh -NoProfile -File "$SB/run.ps1"
+  mkdir -p "$SB/pf/develop-env" "$SB/pkg"; : > "$SB/calls"
+}
+run_upgrade() {
+  T_PF="$SB/pf" T_PKG="$SB/pkg" T_CALLS="$SB/calls" T_SCRIPT="$REPO_ROOT/home/dot_local/bin/desktop-app-upgrade.ps1" \
+    run pwsh -NoProfile -File "$SB/run.ps1" "$@"
   echo "$output"; cat "$SB/calls"
+}
+
+@test "desktop-app-upgrade.ps1 upgrades the per-user installs that have an upgrade, closing a running app first" {
+  command -v pwsh >/dev/null 2>&1 || skip "pwsh not installed"
+  upgrade_stubs 1   # no elevated task
+  run_upgrade
   [ "$status" -eq 0 ]
-  for id in Anthropic.Claude wez.wezterm GitHub.cli Microsoft.PowerShell OpenJS.NodeJS.24 GoLang.Go Oven-sh.Bun JanDeDobbeleer.OhMyPosh; do
+  for id in Microsoft.VisualStudioCode Anthropic.Claude wez.wezterm GitHub.cli Microsoft.PowerShell OpenJS.NodeJS.24 \
+            GoLang.Go Oven-sh.Bun JanDeDobbeleer.OhMyPosh Microsoft.PowerToys Notion.Notion Discord.Discord; do
     grep -q "^upgrade --id $id -e --silent " "$SB/calls"
   done
-  [ "$(grep -c . "$SB/calls")" -eq 8 ]
-  [[ "$output" == *"Microsoft.VisualStudioCode is running: not upgraded"* ]]
+  [ "$(grep -c '^upgrade ' "$SB/calls")" -eq 12 ]
+  # VS Code and WezTerm were running: closed, and before their upgrade
+  [[ "$output" == *"Microsoft.VisualStudioCode is running: closing it"* ]]
+  [ "$(grep -n 'close .*Code.exe' "$SB/calls" | cut -d: -f1)" -lt "$(grep -n '^upgrade --id Microsoft.VisualStudioCode' "$SB/calls" | cut -d: -f1)" ]
+  grep -q 'close .*wezterm-gui.exe' "$SB/calls"
+  # never Claude Code's CLI for the Claude app, and never a machine-wide install's processes
+  [ "$(grep -c '^close ' "$SB/calls")" -eq 2 ]
+  # machine-wide installs without the elevated task: the commands are printed
   for id in Docker.DockerDesktop Git.Git; do
     [[ "$output" == *"$id has an upgrade that needs admin rights"*"winget upgrade --id $id -e"* ]]
   done
   [[ "$output" != *"OpenAI.ChatGPT"* ]]
+}
+
+@test "desktop-app-upgrade.ps1 never closes the app it was started from" {
+  command -v pwsh >/dev/null 2>&1 || skip "pwsh not installed"
+  upgrade_stubs 0   # the elevated task exists
+  T_PARENT=333 run_upgrade   # started from WezTerm, a per-user install
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"wez.wezterm is what this run was started from: not upgraded"* ]]
+  ! grep -q 'wezterm' "$SB/calls"
+  grep -q '^upgrade --id Microsoft.VisualStudioCode ' "$SB/calls"
+  grep -q '^schtasks /run ' "$SB/calls"
+  : > "$SB/calls"
+  T_PARENT=444 run_upgrade   # started from Git Bash, a machine-wide install: the elevated task would close it
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"not upgraded now, because this run was started from Git.Git"* ]]
+  ! grep -q '^schtasks /run' "$SB/calls"
+  ! grep -q 'bash.exe' "$SB/calls"
+}
+
+@test "desktop-app-upgrade.ps1 starts the elevated task for machine-wide installs and prints its log, not with -NoMachine" {
+  command -v pwsh >/dev/null 2>&1 || skip "pwsh not installed"
+  upgrade_stubs 0   # the elevated task exists
+  echo "log of the elevated run" > "$SB/pf/develop-env/desktop-app-upgrade.log"
+  run_upgrade
+  [ "$status" -eq 0 ]
+  grep -qx 'schtasks /run /tn develop-env desktop app upgrade (admin)' "$SB/calls"
+  ! grep -q 'Docker.DockerDesktop\|Git.Git\|bash.exe' "$SB/calls"   # never touched by the per-user run
+  [[ "$output" == *"machine-wide installs with an upgrade (Docker.DockerDesktop, Git.Git): running the elevated task"* ]]
+  [[ "$output" == *"log of the elevated run"* ]]
+  [[ "$output" != *"needs admin rights"* ]]
+  : > "$SB/calls"
+  run_upgrade -NoMachine
+  [ "$status" -eq 0 ]
+  ! grep -q '^schtasks /run' "$SB/calls"
+  [[ "$output" == *"Git.Git has an upgrade that needs admin rights"* ]]
+}
+
+@test "desktop-app-upgrade.ps1 -Machine upgrades only machine-wide installs, with winget from its package dir" {
+  command -v pwsh >/dev/null 2>&1 || skip "pwsh not installed"
+  is_windows && skip "stub winget.exe is a sh script"
+  upgrade_stubs 1
+  # the packaged winget is a sh stub; the winget on the PATH (the function stub) must not be used
+  printf '#!/bin/sh\nif [ "$1" = list ]; then echo "Name $3 1.0 2.0 winget"; exit 0; fi\necho "packaged $*" >> "%s"\n' "$SB/calls" > "$SB/pkg/winget.exe"
+  chmod +x "$SB/pkg/winget.exe"
+  run_upgrade -Machine
+  [ "$status" -eq 0 ]
+  grep -q '^packaged upgrade --id Docker.DockerDesktop -e --silent ' "$SB/calls"
+  grep -q '^packaged upgrade --id Git.Git -e --silent ' "$SB/calls"
+  [ "$(grep -c '^packaged ' "$SB/calls")" -eq 2 ]
+  # Git Bash was running: closed; the per-user apps (VS Code, WezTerm) are not this run's
+  grep -q 'close .*bash.exe' "$SB/calls"
+  [ "$(grep -c '^close ' "$SB/calls")" -eq 1 ]
+  # what it printed went to the log under Program Files
+  grep -q 'Git.Git is running: closing it' "$SB/pf/develop-env/desktop-app-upgrade.log"
 }
 
 @test "doctor.ps1 prints WARN for an advisory check and still exits 0" {

@@ -24,7 +24,9 @@
 #   bootstrap.sh runs). Without it chezmoi asks once. --ci: CI=true
 #   (non-interactive) and `bin/doctor.ps1 -Ci`. -Source/-Role/-Ci work too.
 # git is required: when it is missing, the script prints the winget command and
-# exits 1. Never elevates: commands that need admin rights are printed.
+# exits 1. Installs never elevate: commands that need admin rights are
+# printed. Upgrades of machine-wide installs run in an elevated scheduled task
+# that 70-desktop sets up behind one UAC prompt.
 # The NFS-home and long-running-process warnings of bootstrap.sh are Linux
 # concerns and are not repeated here.
 # The body is one function so that `irm | iex` has read the whole script before
@@ -196,9 +198,14 @@ function Invoke-DevenvBootstrap([string[]]$Argv) {
     & $machineLocal
 
     # Desktop apps and tools that track winget's latest (no Version lock):
-    # upgraded on every run, so an update covers them; a running app is skipped.
+    # upgraded on every run, so an update covers them; a running app is closed
+    # first (not the terminal this was started from).
+    # Machine-wide installs go through the elevated scheduled task; never in
+    # CI, where that would upgrade the runner's own git, Node and PowerShell.
     $appUpgrade = Join-Path $HOME '.local\bin\desktop-app-upgrade.ps1'
-    if ($applyRc -eq 0 -and (Test-Path $appUpgrade)) { & $appUpgrade }
+    if ($applyRc -eq 0 -and (Test-Path $appUpgrade)) {
+        if ($ci) { & $appUpgrade -NoMachine } else { & $appUpgrade }
+    }
 
     $doctor = Join-Path $wt 'bin\doctor.ps1'
     if ($ci) { & $doctor -Ci } else { & $doctor }
