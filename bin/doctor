@@ -49,6 +49,10 @@ doctor_server_only() {
   echo "server role only (role: $DOCTOR_ROLE)"; return 2
 }
 
+# doctor_cbm_on: codebase-memory-mcp is optional; true when it is opted in (the
+# opt-in file exists; Bootstrap reads the same file into .codebaseMemory).
+doctor_cbm_on() { [ -e "$HOME/.config/develop-env/codebase-memory" ]; }
+
 DOCTOR_CHECKS=()
 register() { DOCTOR_CHECKS+=("$1"); }
 pass() { echo "PASS $1"; }

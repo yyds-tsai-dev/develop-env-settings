@@ -43,13 +43,12 @@ if (Get-Command winget -ErrorAction SilentlyContinue) {
 }
 
 # --- desktop app upgrade every 5 days (per-user scheduled task, no admin) ---
-# 04:00, or as soon as the person is logged on after a missed start: mostly
-# before the apps are open; desktop-app-upgrade.ps1 closes a running app for
-# its upgrade.
+# 08:00, or as soon as the person is logged on after a missed start.
+# desktop-app-upgrade.ps1 closes a running app for its upgrade.
 try {
     $upgrade = Join-Path $HOME '.local\bin\desktop-app-upgrade.ps1'
     $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$upgrade`""
-    $trigger = New-ScheduledTaskTrigger -Daily -DaysInterval 5 -At '04:00'
+    $trigger = New-ScheduledTaskTrigger -Daily -DaysInterval 5 -At '08:00'
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 1)
     Register-ScheduledTask -TaskName 'develop-env desktop app upgrade' -Action $action -Trigger $trigger -Settings $settings -Force -ErrorAction Stop | Out-Null
 } catch {

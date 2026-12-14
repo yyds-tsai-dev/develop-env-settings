@@ -11,8 +11,8 @@
 
 ## Codebase Knowledge Graph (codebase-memory-mcp)
 
-This project uses codebase-memory-mcp to maintain a knowledge graph of the codebase.
-ALWAYS prefer MCP graph tools over grep/glob/file-search for code discovery.
+codebase-memory-mcp is optional. This section applies only when its MCP tools are available in the session; otherwise ignore it and use normal search.
+When available, it maintains a knowledge graph of the codebase: ALWAYS prefer MCP graph tools over grep/glob/file-search for code discovery.
 
 ### Priority Order
 1. `search_graph` — find functions, classes, routes, variables by pattern

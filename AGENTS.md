@@ -37,6 +37,7 @@ Done when `bin/doctor` reports no FAIL (WARN allowed), for example Claude or Cod
 
 ## Migration notes for existing machines
 
+- codebase-memory-mcp is optional since 2026-12-14 and off by default. A machine that should keep it needs the empty file `~/.config/develop-env/codebase-memory` before its next update; without it the next apply takes the cbm hooks out of `~/.claude/settings.json` and stops checking the tool (the binary and its registrations stay). Never create that file unless the person asks for codebase-memory-mcp.
 - Codex asks once to re-trust the codebase-memory hooks, which are now bare commands.
 - `~/.local/bin/node` is re-pointed to fnm's default Node 24.
 - The codebase-memory-mcp installer stops running `codebase-memory-mcp` processes when it upgrades.

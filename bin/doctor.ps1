@@ -28,6 +28,10 @@ function Test-DoctorServerOnly {
     return @{ Status = 'SKIP'; Reason = "server role only (role: $($script:DoctorRole))" }
 }
 
+# Test-CodebaseMemory: codebase-memory-mcp is optional; true when it is opted in
+# (the opt-in file exists; Bootstrap reads the same file into .codebaseMemory).
+function Test-CodebaseMemory { Test-Path (Join-Path $HOME '.config\develop-env\codebase-memory') }
+
 function Register([string]$Name) { $script:DoctorChecks += $Name }
 
 # A check returns $null on pass, or a hashtable @{ Status = 'FAIL'|'SKIP'|'WARN'; Reason = '...' }.

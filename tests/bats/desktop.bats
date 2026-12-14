@@ -324,7 +324,7 @@ EOF
   [ "$(grep -c 'Docker.DockerDesktop' "$f")" -eq 1 ]
   # the upgrade task runs the managed script every 5 days
   grep -q "Register-ScheduledTask -TaskName 'develop-env desktop app upgrade'" "$f"
-  grep -qF "New-ScheduledTaskTrigger -Daily -DaysInterval 5 " "$f"
+  grep -qF "New-ScheduledTaskTrigger -Daily -DaysInterval 5 -At '08:00'" "$f"
   # the elevated task: set up through the managed script, rerun when that script changes
   grep -qF -- '-RegisterMachineTask' "$f"
   grep -qF -- '-Verb RunAs' "$f"

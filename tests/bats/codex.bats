@@ -475,7 +475,9 @@ openaiDeveloperDocs 60" ]
 @test "server install script has no desktop guards, pre-warm or re-merge" {
   render_tmpl "home/.chezmoiscripts/$SCRIPT" "$SB/codex.sh"
   ! grep -qE 'skipped|prewarm|--desktop|not installed on this desktop' "$SB/codex.sh"
-  grep -qF 'warn "codebase-memory-mcp missing; skipping its Codex skill and agents"' "$SB/codex.sh"
+  # the codebase-memory skill is optional on a server too: a warning, never a failure
+  grep -qF 'optional "codebase-memory-mcp not installed; skipping its Codex skill and agents (optional)"' "$SB/codex.sh"
+  ! grep -q 'warn "codebase-memory-mcp' "$SB/codex.sh"
 }
 
 @test "modify script: --desktop only on a plain desktop; windows renders a modify-template calling the ps1 helper" {
@@ -598,9 +600,29 @@ EOF
   for c in codex_installed codex_mcp codex_skills; do [[ "$output" == *"PASS $c"* ]]; done
   [[ "$output" == *"SKIP codex_login: login check skipped in --ci"* ]]
   [[ "$output" != *"server role only"* ]]
-  # a server role expects every server and the codebase-memory skill
+  # a server role expects every server; the codebase-memory skill stays optional
   DEVENV_ROLE=server HOME="$SB_HOME" PATH="$STUB:$SB/sys" DOCTOR_ONLY='65-*' run "$REPO_ROOT/bin/doctor" --ci
   echo "$output"
   [[ "$output" == *"FAIL codex_mcp: MCP server(s) missing from config.toml: codebase-memory-mcp graphify paper-search"* ]]
-  [[ "$output" == *"FAIL codex_skills: not installed: codebase-memory"* ]]
+  [[ "$output" == *"PASS codex_skills"* ]]
+  # codebase-memory-mcp is optional: without the opt-in file its server is not expected
+  rm -f "$SB_HOME/.config/develop-env/codebase-memory"
+  DEVENV_ROLE=server HOME="$SB_HOME" PATH="$STUB:$SB/sys" DOCTOR_ONLY='65-*' run "$REPO_ROOT/bin/doctor" --ci
+  echo "$output"
+  [[ "$output" == *"FAIL codex_mcp: MCP server(s) missing from config.toml: graphify paper-search"* ]]
+}
+
+@test "codebase-memory-mcp is optional: without the opt-in file no server, hooks or skill step for Codex" {
+  NO_CBM=1 render_tmpl "home/.chezmoiscripts/$SCRIPT" "$SB/codex.sh"
+  sh -n "$SB/codex.sh"
+  grep -qF 'codebase-memory-mcp is optional and not opted in' "$SB/codex.sh"
+  ! grep -qF 'codebase-memory-mcp install' "$SB/codex.sh"
+  chezmoi_iso execute-template '{{ template "codex-managed.toml" . }}' > "$SB/managed.toml"
+  ! grep -q 'codebase-memory' "$SB/managed.toml"
+  grep -qx '\[mcp_servers.semble\]' "$SB/managed.toml"
+  grep -qx 'command = "rtk hook codex"' "$SB/managed.toml"
+  grep -qx '\[tui\]' "$SB/managed.toml"
+  if python3 -c 'import tomllib' 2>/dev/null; then
+    python3 -c 'import sys, tomllib; tomllib.load(open(sys.argv[1], "rb"))' "$SB/managed.toml"
+  fi
 }

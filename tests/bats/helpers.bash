@@ -24,8 +24,13 @@ chezmoi_iso() {
 
 # init_role ROLE: write the isolated config via `chezmoi init`.
 # chezmoi derives .chezmoi.os from the host, so tests skip on non-matching hosts.
+# codebase-memory-mcp is optional and off by default; the sandbox opts in so its
+# paths stay tested. NO_CBM=1 leaves the opt-in file out (the default machine).
 init_role() {
   local role="$1"
+  if [ -z "${NO_CBM:-}" ]; then
+    mkdir -p "$SB_HOME/.config/develop-env" && : > "$SB_HOME/.config/develop-env/codebase-memory"
+  fi
   chezmoi_iso init --promptChoice "role=$role" --no-tty </dev/null
 }
 
