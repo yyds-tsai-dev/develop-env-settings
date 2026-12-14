@@ -23,7 +23,7 @@ Bootstrap installs chezmoi and uv into `~/.local/bin`, resolves the Version lock
 | Role | OS | Gets |
 |---|---|---|
 | `server` | Linux x86_64 | Full environment under userland paths |
-| `desktop` | Windows, macOS | VS Code client pieces, WezTerm, git, gh, SSH client and key, Nerd Font, Bitwarden CLI, rtk, ccusage (Windows: only with a Node install), zotero-cli, Claude Code and Codex (same user files, plugins, skills, bundles, research add-ons and status line as a Server; MCP servers whose runtime is missing are skipped with a warning; on Windows drawio runs through `cmd /c npx` when Node exists, and Codex bundle skills are directory junctions) |
+| `desktop` | Windows, macOS | VS Code client pieces, WezTerm, the Claude app, the Codex app, Docker Desktop (needs admin rights: its install command is printed), git, gh, SSH client and key, Nerd Font, Bitwarden CLI, rtk, ccusage (Windows: only with a Node install), zotero-cli, Claude Code and Codex (same user files, plugins, skills, bundles, research add-ons and status line as a Server; MCP servers whose runtime is missing are skipped with a warning; on Windows drawio runs through `cmd /c npx` when Node exists, and Codex bundle skills are directory junctions) |
 | `desktop+server` | macOS | Both, Server tools through Homebrew; zsh (`~/.zshrc` block) starts fish |
 
 A Windows Server use goes through WSL2 with role `server`.
@@ -56,6 +56,8 @@ Migration notes: Codex asks once to re-trust the codebase-memory hooks (now bare
 | Task | Command |
 |---|---|
 | Update everything to latest | `bin/update` (Windows: re-run the `irm ... \| iex` one-liner) |
+| Upgrade the Desktop apps and winget tools (VS Code, Claude app, Codex app, Docker Desktop, WezTerm, git, gh, PowerShell, Node.js, Go, Bun, Oh My Posh, PowerToys, Notion, Discord) | Windows: every update runs `~/.local/bin/desktop-app-upgrade.ps1` (winget), and a per-user scheduled task runs it every 5 days at 08:00 or at the next logon after that. A running app is closed for its upgrade (with the sessions in it, and it is not started again); only the app the update was started from is left alone. Machine-wide installs are upgraded by an elevated scheduled task set up behind one UAC prompt (declined: their elevated commands are printed). macOS: the apps update themselves |
+| Add codebase-memory-mcp (optional, not installed by default) | create the empty file `~/.config/develop-env/codebase-memory`, then update. Its binary, MCP server, hooks, skill and agents for Claude Code and Codex are installed and checked only with that file. Deleting the file stops managing it; nothing is uninstalled. |
 | Pull machine changes back | `bin/capture` (prints `git diff --stat`; never commits, review and commit yourself) |
 | Check the machine | `bin/doctor` (`--ci` skips login and Secret checks) |
 | Remove old tools apply left behind | `bin/cleanup` |

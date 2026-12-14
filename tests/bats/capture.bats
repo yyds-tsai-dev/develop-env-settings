@@ -101,12 +101,20 @@ need_sh_stubs() {
    "drawio": {"command": "/abs/npx", "args": []},
    "extra": {"command": "extra-mcp"}}}
 EOF
+  # codebase-memory-mcp is optional: opted in, a missing registration is drift
+  mkdir -p "$SB_HOME/.config/develop-env"; : > "$SB_HOME/.config/develop-env/codebase-memory"
   run_capture
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"+ extra (registered, command extra-mcp; not in the manifest)"* ]]
   [[ "$output" == *"- codebase-memory-mcp (in the manifest, not registered)"* ]]
   [[ "$output" == *"~ drawio: manifest command npx, registered /abs/npx"* ]]
+  rm -f "$SB_HOME/.config/develop-env/codebase-memory"   # not opted in: not drift
+  run_capture
+  [[ "$output" != *"- codebase-memory-mcp (in the manifest"* ]]
+  [[ "$output" == *"+ extra (registered, command extra-mcp; not in the manifest)"* ]]
+  mkdir -p "$SB_HOME/.config/develop-env"; : > "$SB_HOME/.config/develop-env/codebase-memory"
+  run_capture
   [[ "$output" != *secret-* ]]
   git -C "$REPO" diff -- home/.chezmoidata/manifest.yaml | grep -q 'name: newtool'   # other sections still captured
   ! git -C "$REPO" diff -- home/.chezmoidata/manifest.yaml | grep -q 'extra-mcp'    # mcp never rewritten

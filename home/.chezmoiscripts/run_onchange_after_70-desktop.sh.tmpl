@@ -1,9 +1,13 @@
 {{- if and .isDesktop (eq .chezmoi.os "darwin") -}}
 #!/bin/sh
-# macOS Desktop: WezTerm and VS Code (Homebrew casks into ~/Applications), git
+# macOS Desktop: WezTerm, VS Code, the Claude app and the Codex app (cask
+# chatgpt: codex-app is discontinued; Homebrew casks into ~/Applications), git
 # and gh (Homebrew), and JetBrainsMono Nerd Font (latest Nerd Fonts release)
-# into ~/Library/Fonts. No admin rights: what needs them (installing Homebrew,
-# the Command Line Tools) is printed as commands at the end. Already installed
+# into ~/Library/Fonts. VS Code, the Claude app, the Codex app and Docker
+# Desktop update themselves on macOS (their casks are auto_updates), so nothing
+# here upgrades them. No admin rights: what needs them (installing Homebrew,
+# the Command Line Tools, Docker Desktop) is printed
+# as commands at the end. Already installed
 # pieces are skipped. Warns and exits 0 on any failure; never aborts apply.
 # The brew marker changes when Homebrew is installed, and a failed brew install
 # or font download leaves a retry marker with a fresh nonce, so the next apply
@@ -33,13 +37,17 @@ if [ -n "$BREW" ]; then
             || "$BREW" install "$f" || fail "brew install $f failed (bin/update retries)"
     done
     mkdir -p "$HOME/Applications"
-    for c in wezterm visual-studio-code; do
+    for c in wezterm visual-studio-code claude chatgpt; do
         "$BREW" list --cask "$c" >/dev/null 2>&1 \
             || "$BREW" install --cask --appdir="$HOME/Applications" "$c" \
             || fail "brew install --cask $c failed (bin/update retries)"
     done
+    # Docker Desktop: its cask links into system dirs, so it is only printed.
+    "$BREW" list --cask docker-desktop >/dev/null 2>&1 || [ -d /Applications/Docker.app ] || [ -d "$HOME/Applications/Docker.app" ] \
+        || ADMIN="$ADMIN
+  brew install --cask docker-desktop"
 else
-    warn "Homebrew not found; skipping WezTerm, VS Code, git and gh"
+    warn "Homebrew not found; skipping WezTerm, VS Code, the Claude app, the Codex app, git and gh"
     ADMIN="$ADMIN
   /bin/bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\""
 fi

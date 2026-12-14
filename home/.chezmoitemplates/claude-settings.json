@@ -7,15 +7,19 @@ The cbm hooks call the wrapper scripts that installer writes to ~/.claude/hooks.
 The Bash PreToolUse hook is what `rtk init -g` adds (rtk from 35-rtk, a bare command).
 statusLine appears only once a statusline release is locked or the binary exists
 (a local build), so Claude never runs a missing command.
+The cbm hooks are rendered only when codebase-memory-mcp is opted in
+(.codebaseMemory, from the opt-in file ~/.config/develop-env/codebase-memory).
 On Windows the cbm installer writes .cmd shims and calls them through cmd.exe
 (its cbm_build_claude_hook_command), so the hook commands take that form there.
 */ -}}
 {{- $hook := `"\"$HOME/.claude/hooks/%s\""` }}
+{{- $cbm := index . "codebaseMemory" | default false }}
 {{- if eq .chezmoi.os "windows" }}{{ $hook = `"cmd.exe /d /v:off /s /c '\"\"%%USERPROFILE%%\\.claude\\hooks\\%s.cmd\"\"'"` }}{{ end -}}
 {
   "model": "opus",
   "hooks": {
     "PreToolUse": [
+{{- if $cbm }}
       {
         "matcher": "Grep|Glob",
         "hooks": [
@@ -26,6 +30,7 @@ On Windows the cbm installer writes .cmd shims and calls them through cmd.exe
           }
         ]
       },
+{{- end }}
       {
         "matcher": "Bash",
         "hooks": [
@@ -35,7 +40,8 @@ On Windows the cbm installer writes .cmd shims and calls them through cmd.exe
           }
         ]
       }
-    ],
+    ]
+{{- if $cbm }},
     "PostToolUse": [
       {
         "matcher": "Read",
@@ -102,6 +108,7 @@ On Windows the cbm installer writes .cmd shims and calls them through cmd.exe
         ]
       }
     ]
+{{- end }}
   },
 {{- $slBin := printf "statusline-bin%s" (eq .chezmoi.os "windows" | ternary ".exe" "") }}
 {{- if or (index .versions "statusline") (stat (joinPath .chezmoi.homeDir ".claude" $slBin)) }}

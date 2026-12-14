@@ -15,8 +15,7 @@ Windows runs the PowerShell twin, run_onchange_after_55-codex.ps1. */ -}}
 # whose command exists (merge_codex_config.py --desktop), and this script merges
 # it again at the end, since the modify script ran before the after-scripts
 # installed npx (20-node) and codebase-memory-mcp (50-claude). uvx and npx
-# servers are started once first (cached for their first start); a missing
-# codebase-memory-mcp skips its skill with a warning, not a failure.
+# servers are started once first (cached for their first start).
 {{- end }}
 # Any warning (a download, an install, a prerequisite not there yet) leaves a
 # retry marker holding a fresh nonce, so the next apply (bin/update) reruns this
@@ -32,6 +31,9 @@ cd "$HOME" || exit 0
 {{ template "retry-sh" "55-codex" }}
 FAILED=
 warn() { echo "warning: $*" >&2; FAILED=1; }
+# optional: the codebase-memory Codex skill and agents are left out; a warning,
+# not a failure, on every role (50-claude installs the tool and owns that failure).
+optional() { echo "warning: $*" >&2; }
 {{- if not .isServer }}
 # skipped: a desktop lacks this runtime; not a failure.
 skipped() { echo "warning: $*" >&2; }
@@ -72,7 +74,12 @@ B="$HOME/.codex/skill-bundles"
 mkdir -p "$SK" "$B" "$HOME/.codex/agents" || { warn "cannot create ~/.codex dirs"; done_or_retry; }
 state="$(mktemp)"
 
+{{ if index . "codebaseMemory" -}}
 # --- codebase-memory-mcp skill and agents for Codex ---
+# Rendered only when codebase-memory-mcp is opted in (ruling 2026-12-14: the
+# opt-in file ~/.config/develop-env/codebase-memory). Without the tool, or
+# when its installer writes no Codex skill, they are left out with one warning,
+# no retry marker and no Doctor FAIL.
 # Its MCP server and hooks are in the managed config.toml with a bare command.
 # The installer stops running cbm sessions, so it runs only when the installed
 # cbm version differs from the one the copies came from.
@@ -85,11 +92,7 @@ for f in skills/codebase-memory/SKILL.md agents/codebase-memory.toml \
 done
 [ "$(cat "$stamp" 2>/dev/null)" = "$cbm_have" ] || need=1
 if [ -z "$cbm_have" ]; then
-{{- if .isServer }}
-    warn "codebase-memory-mcp missing; skipping its Codex skill and agents"
-{{- else }}
-    skipped "codebase-memory-mcp not installed on this desktop; skipping its Codex skill and agents"
-{{- end }}
+    optional "codebase-memory-mcp not installed; skipping its Codex skill and agents (optional)"
 elif [ -n "$need" ]; then
     tmp="$(mktemp -d)"
     mkdir -p "$tmp/.codex"
@@ -104,10 +107,14 @@ elif [ -n "$need" ]; then
         done
         printf '%s\n' "$cbm_have" > "$stamp"
     else
-        warn "codebase-memory-mcp install --clients=codex failed: $(tail -n 3 "$tmp/log" 2>/dev/null)"
+        optional "codebase-memory-mcp install --clients=codex wrote no Codex skill; leaving it and its agents out (optional): $(tail -n 3 "$tmp/log" 2>/dev/null)"
     fi
     rm -rf "$tmp"
 fi
+{{- else -}}
+# codebase-memory-mcp is optional and not opted in on this machine: its Codex
+# skill and agents are not installed (an earlier copy is kept and recorded).
+{{- end }}
 [ -f "$SK/codebase-memory/SKILL.md" ] && echo "skill codebase-memory" >> "$state"
 
 # --- skills fetched as one SKILL.md (same url and lock as Claude's) ---

@@ -140,6 +140,9 @@ def report_mcp(lines):
     want = manifest_mcp(lines)
     extra = sorted(set(reg) - set(want))
     missing = sorted(set(want) - set(reg))
+    # codebase-memory-mcp is optional: not registered is drift only when it is opted in
+    if not (HOME / ".config/develop-env/codebase-memory").exists():
+        missing = [n for n in missing if n != "codebase-memory-mcp"]
     differ = sorted(n for n in set(reg) & set(want) if reg[n] != want[n])
     if not (extra or missing or differ):
         note("mcp: matches the user-scope Claude MCP servers")

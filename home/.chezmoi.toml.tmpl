@@ -26,6 +26,11 @@
 {{- if stat (joinPath .chezmoi.homeDir ".config" "develop-env" "hold") -}}
 {{-   $hold = true -}}
 {{- end -}}
+{{- /* codebase-memory-mcp is optional: on only when the opt-in file exists. */ -}}
+{{- $cbm := false -}}
+{{- if stat (joinPath .chezmoi.homeDir ".config" "develop-env" "codebase-memory") -}}
+{{-   $cbm = true -}}
+{{- end -}}
 {{- $sharedHome := and (eq $os "linux") (or (eq $fstype "nfs") (eq $fstype "nfs4")) -}}
 [data]
     role = {{ $role | quote }}
@@ -34,6 +39,7 @@
     sharedHome = {{ $sharedHome }}
     ci = {{ $ci }}
     hold = {{ $hold }}
+    codebaseMemory = {{ $cbm }}
 {{- if eq $os "windows" }}
 # chezmoi runs .ps1 scripts with Windows PowerShell; Bypass applies to that
 # process only (no admin, the machine policy is unchanged).

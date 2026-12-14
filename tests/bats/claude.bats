@@ -243,8 +243,12 @@ EOF
   [[ "$output" == *"WARN statusline_installed"* ]]
   [[ "$output" == *"SKIP claude_login: login check skipped in --ci"* ]]
   [[ "$output" != *"server role only"* ]]
-  # once codebase-memory-mcp is installed, its server and skill are expected
+  # codebase-memory-mcp is optional: installed but not opted in, still not expected
   stub codebase-memory-mcp 'exit 0'
+  DEVENV_ROLE=desktop HOME="$SB_HOME" PATH="$STUB:$sys" DOCTOR_ONLY='60-*' run "$REPO_ROOT/bin/doctor" --ci
+  [ "$status" -eq 0 ]
+  # installed and opted in, its server and skill are expected
+  mkdir -p "$SB_HOME/.config/develop-env"; : > "$SB_HOME/.config/develop-env/codebase-memory"
   DEVENV_ROLE=desktop HOME="$SB_HOME" PATH="$STUB:$sys" DOCTOR_ONLY='60-*' run "$REPO_ROOT/bin/doctor" --ci
   echo "$output"
   [ "$status" -eq 1 ]
@@ -643,10 +647,58 @@ EOF
   DEVENV_ROLE=server HOME="$SB_HOME" PATH="$STUB:$PATH" DOCTOR_ONLY='60-*' run "$REPO_ROOT/bin/doctor" --ci
   echo "$output"
   [[ "$output" == *"FAIL claude_mcp: MCP server(s) not connecting: semble"*": run chezmoi state delete-bucket --bucket=entryState && $REPO_ROOT/bin/update"* ]]
+  # in a folder Claude Code does not trust nothing is started: registered, a WARN, exit 0
+  printf 'semble: uvx - - Not checked (folder not trusted; run `claude` here)\ncodebase-memory-mcp: codebase-memory-mcp  - \342\234\224 Connected\ndrawio: npx - - Not checked (folder not trusted; run `claude` here)\n' > "$SB/mcplist"
+  DEVENV_ROLE=server HOME="$SB_HOME" PATH="$STUB:$PATH" DOCTOR_ONLY='60-*' run "$REPO_ROOT/bin/doctor" --ci
+  echo "$output"
+  [[ "$output" != *"FAIL claude_mcp"* ]]
+  [[ "$output" == *"WARN claude_mcp: MCP server(s) registered but not health-checked: semble drawio (Claude Code starts no stdio server in a folder it does not trust"* ]]
+  # a failed health check still FAILs next to an unchecked one
+  printf 'semble: uvx - \342\234\230 Failed to connect\ncodebase-memory-mcp: codebase-memory-mcp  - \342\234\224 Connected\ndrawio: npx - - Not checked (folder not trusted; run `claude` here)\n' > "$SB/mcplist"
+  DEVENV_ROLE=server HOME="$SB_HOME" PATH="$STUB:$PATH" DOCTOR_ONLY='60-*' run "$REPO_ROOT/bin/doctor" --ci
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL claude_mcp: MCP server(s) not connecting: semble"* ]]
+  printf 'semble: uvx - \342\234\224 Connected\ncodebase-memory-mcp: codebase-memory-mcp  - \342\234\224 Connected\ndrawio: npx - \342\234\224 Connected\n' > "$SB/mcplist"
   # an unregistered one FAILs
   grep -v '^drawio:' "$SB/mcplist" > "$SB/m2"; mv "$SB/m2" "$SB/mcplist"
   DEVENV_ROLE=server HOME="$SB_HOME" PATH="$STUB:$PATH" DOCTOR_ONLY='60-*' run "$REPO_ROOT/bin/doctor" --ci
   [[ "$output" == *"not registered: drawio: run $REPO_ROOT/bin/update (or re-run bootstrap)"* ]]
+  # codebase-memory-mcp is optional: opted in, its server and skill are expected
+  printf 'semble: uvx - \342\234\224 Connected\ndrawio: npx - \342\234\224 Connected\n' > "$SB/mcplist"
+  rm -rf "$SB_HOME/.claude/skills/codebase-memory"
+  mkdir -p "$SB_HOME/.config/develop-env"; : > "$SB_HOME/.config/develop-env/codebase-memory"
+  DEVENV_ROLE=server HOME="$SB_HOME" PATH="$STUB:$PATH" DOCTOR_ONLY='60-*' run "$REPO_ROOT/bin/doctor" --ci
+  echo "$output"
+  [[ "$output" == *"FAIL claude_mcp: MCP server(s) not registered: codebase-memory-mcp:"* ]]
+  [[ "$output" == *"FAIL claude_skills: skill(s) missing from ~/.claude/skills: codebase-memory:"* ]]
+  # without the opt-in file neither is
+  rm -f "$SB_HOME/.config/develop-env/codebase-memory"
+  DEVENV_ROLE=server HOME="$SB_HOME" PATH="$STUB:$PATH" DOCTOR_ONLY='60-*' run "$REPO_ROOT/bin/doctor" --ci
+  echo "$output"
+  [[ "$output" == *"PASS claude_mcp"* ]]
+  [[ "$output" == *"PASS claude_skills"* ]]
+}
+
+@test "codebase-memory-mcp is optional: without the opt-in file it is not installed, registered or hooked" {
+  [ "$(uname -s)" = Linux ] || skip "server role renders on linux"
+  f="$(NO_CBM=1 render_script)"
+  sh -n "$f"
+  grep -qF 'codebase-memory-mcp is optional and not opted in' "$f"
+  ! grep -qE 'codebase-memory-mcp/releases|install\.sh|cbm-' "$f"   # no installer, no cbm hooks in settings.json
+  ! grep -qE "^mcp_server 'codebase-memory-mcp'" "$f"
+  grep -qE "^mcp_server 'semble' " "$f"                                # the other servers stay
+  grep -qF '"command": "rtk hook claude"' "$f"
+  chezmoi_iso execute-template '{{ template "claude-settings.json" . }}' > "$SB/settings.json"
+  json_ok "$SB/settings.json"
+  ! grep -qE 'cbm-|PostToolUse|SessionStart|SubagentStart' "$SB/settings.json"
+  # opted in: the installer, the server and the hooks are back
+  rm -rf "$SB_HOME/.config/chezmoi" "$SB_CONFIG"
+  f="$(render_script)"
+  grep -qF 'codebase-memory-mcp/releases' "$f"
+  grep -qE "^mcp_server 'codebase-memory-mcp' 'codebase-memory-mcp'$" "$f"
+  chezmoi_iso execute-template '{{ template "claude-settings.json" . }}' > "$SB/settings.json"
+  json_ok "$SB/settings.json"
+  [ "$(grep -c 'cbm-' "$SB/settings.json")" -eq 7 ]
 }
 
 @test "ARIS: codex MCP server is the bare wrapper; ~/.aris/repo follows the plugin root across versions, a clone is kept" {
@@ -884,6 +936,8 @@ EOF
     -e CONDA_PKGS_DIRS=/cache/mamba-pkgs -e UV_CACHE_DIR=/cache/uv \
     ${GITHUB_TOKEN:+-e GITHUB_TOKEN} "$img" bash -c '
     export PATH=$HOME/.local/bin:$PATH
+    # opt in to codebase-memory-mcp (optional, off by default): this test covers its real install
+    mkdir -p ~/.config/develop-env && : > ~/.config/develop-env/codebase-memory
     sh /repo/bootstrap.sh --source /repo --role server --ci; echo "boot-rc=$?"
     s1=$(sha256sum ~/.claude/settings.json)
     d=$(chezmoi diff --no-pager 2>/dev/null); [ -z "$d" ] && echo DIFF-EMPTY || echo "diff after bootstrap: $d"
@@ -915,12 +969,15 @@ EOF
   for h in cbm-code-discovery-gate cbm-session-reminder cbm-subagent-reminder; do
     [[ "$output" == *"CBM-HOOK-OK $h"* ]]
   done
-  # semble and drawio really connect (doctor claude_mcp PASS already requires it)
-  printf '%s\n' "$output" | grep -q '^semble: .*Connected'
-  printf '%s\n' "$output" | grep -q '^drawio: .*Connected'
-  for c in claude_installed claude_plugins claude_mcp claude_skills; do
+  # semble and drawio are registered. Claude Code health-checks a stdio server
+  # only in a folder it trusts, and the container has none: "Connected" where it
+  # still checks, "Not checked" (doctor: WARN claude_mcp) where it does not.
+  printf '%s\n' "$output" | grep -Eq '^semble: .*(Connected|Not checked)'
+  printf '%s\n' "$output" | grep -Eq '^drawio: .*(Connected|Not checked)'
+  for c in claude_installed claude_plugins claude_skills; do
     [[ "$output" == *"PASS $c"* ]]
   done
+  [[ "$output" == *"PASS claude_mcp"* || "$output" == *"WARN claude_mcp: MCP server(s) registered but not health-checked"* ]]
   [[ "$output" == *"SKIP claude_login"* ]]
   ! printf '%s\n' "$output" | grep -q '^FAIL '
 }

@@ -16,6 +16,8 @@ README.md
 {{ end }}
 {{ if eq .chezmoi.os "windows" }}
 .local/bin/aris-codex-mcp
+{{ else }}
+.local/bin/desktop-app-upgrade.ps1
 {{ end }}
 {{ if not .isDesktop }}
 .config/desktop

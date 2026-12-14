@@ -37,6 +37,7 @@ function Get-ClaudeMcpNames {
         if ($l -match '^  - name: *(\S+)') { $n = $Matches[1] -replace '^mcp-', ''; $c = '' }
         elseif ($l -match '^    command: *(\S+)') { $c = $Matches[1] }
         elseif ($l -match '^    clients:.*claude') {
+            if ($c -eq 'codebase-memory-mcp' -and -not (Test-CodebaseMemory)) { continue }   # optional, not opted in
             if ((Test-ClaudeDesktop) -and (-not $c -or -not (Get-Command $c -ErrorAction SilentlyContinue))) { continue }
             $n
         }
@@ -51,6 +52,7 @@ function Get-ClaudeSkillDirs {
         $d = $Matches[1]
         if ($l -match 'installer: *([^,} ]+)') {
             $i = $Matches[1]
+            if ($i -eq 'codebase-memory-mcp' -and -not (Test-CodebaseMemory)) { continue }   # optional, not opted in
             if ((Test-ClaudeDesktop) -and -not (Get-Command $i -ErrorAction SilentlyContinue)) { continue }
         }
         $d
@@ -82,18 +84,24 @@ function check_claude_plugins {
 Register 'check_claude_plugins'
 
 # Every expected server must be registered and connect (`claude mcp list` runs
-# a health check: a check mark and "Connected", or "Failed to connect ...").
+# a health check: a check mark and "Connected", or "Failed to connect ..."). In a
+# folder Claude Code does not trust it starts no stdio server and prints "Not
+# checked": registered, health unknown, so a WARN that says where to run Doctor.
 function check_claude_mcp {
     $ErrorActionPreference = 'Continue'   # local: claude's stderr must not become a FAIL (PowerShell 5.1)
     if (-not (Test-ClaudePresent)) { return @{ Status = 'FAIL'; Reason = "claude not on PATH: $($script:ClaudeFix)" } }
     $list = @(& claude mcp list 2>$null)
-    $missing = @(); $failed = @()
+    $missing = @(); $failed = @(); $unchecked = @()
     foreach ($n in Get-ClaudeMcpNames) {
         $line = $list | Where-Object { $_.StartsWith("${n}:") } | Select-Object -First 1
         if (-not $line) { $missing += $n }
+        elseif ($line -match 'Not checked') { $unchecked += $n }
         elseif ($line -notmatch 'Connected') { $failed += "$n($(($line -split ' - ')[-1]))" }
     }
-    if ($missing.Count -eq 0 -and $failed.Count -eq 0) { return $null }
+    if ($missing.Count -eq 0 -and $failed.Count -eq 0) {
+        if ($unchecked.Count -eq 0) { return $null }
+        return @{ Status = 'WARN'; Reason = "MCP server(s) registered but not health-checked: $($unchecked -join ' ') (Claude Code starts no stdio server in a folder it does not trust; run doctor from a folder you have opened with claude)" }
+    }
     $r = @()
     if ($missing.Count) { $r += "MCP server(s) not registered: $($missing -join ' '): $($script:ClaudeFix)" }
     if ($failed.Count) { $r += "MCP server(s) not connecting: $($failed -join ' '): $($script:ClaudeForce)" }

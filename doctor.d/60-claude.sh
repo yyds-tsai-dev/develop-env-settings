@@ -2,6 +2,8 @@
 # Protocol: see bin/doctor. --ci: login is SKIP. Every role: on a plain Desktop
 # only the MCP servers whose command exists and the installer-made skills whose
 # installer exists are expected (50-claude skips the others with a warning).
+# codebase-memory-mcp is optional: its server and skill are expected only when
+# it is opted in (doctor_cbm_on).
 
 _claude_manifest() { echo "$DOCTOR_ROOT/home/.chezmoidata/manifest.yaml"; }
 
@@ -36,6 +38,7 @@ _claude_mcp_names() {
        s && /^    command:/ { c = $2 }
        s && /^    clients:/ && /claude/ { print n, c }' "$(_claude_manifest)" |
   while read -r n c; do
+    if [ "$c" = codebase-memory-mcp ] && ! doctor_cbm_on; then continue; fi
     if _claude_desktop && ! command -v "$c" >/dev/null 2>&1; then continue; fi
     echo "$n"
   done
@@ -51,6 +54,7 @@ _claude_skill_dirs() {
          if (match($0, /installer: *[^,} ]+/)) { i = substr($0, RSTART, RLENGTH); sub(/installer: */, "", i) }
          print d, i }' "$(_claude_manifest)" |
   while read -r d i; do
+    if [ "$i" = codebase-memory-mcp ] && ! doctor_cbm_on; then continue; fi
     if [ "$i" != - ] && _claude_desktop && ! command -v "$i" >/dev/null 2>&1; then continue; fi
     echo "$d"
   done
@@ -76,18 +80,28 @@ check_claude_plugins() {
 register check_claude_plugins
 
 # Every manifest server must be registered and connect (`claude mcp list` runs
-# a health check: "✔ Connected" or "✘ Failed to connect ...").
+# a health check: "✔ Connected" or "✘ Failed to connect ..."). In a folder
+# Claude Code does not trust it starts no stdio server and prints "Not checked":
+# registered, health unknown, so a WARN that says where to run Doctor instead.
 check_claude_mcp() {
-  local list line n missing= failed=
+  local list line n missing= failed= unchecked=
   _claude_present || return 1
   list="$(claude mcp list 2>/dev/null)"
   for n in $(_claude_mcp_names); do
     line="$(printf '%s\n' "$list" | grep "^$n:" | head -n1)"
     if [ -z "$line" ]; then missing="$missing $n"
-    else case "$line" in *"✔"*) ;; *) failed="$failed $n(${line##* - })" ;; esac
+    else case "$line" in
+           *"✔"*) ;;
+           *"Not checked"*) unchecked="$unchecked $n" ;;
+           *) failed="$failed $n(${line##* - })" ;;
+         esac
     fi
   done
-  [ -z "$missing$failed" ] && return 0
+  if [ -z "$missing$failed" ]; then
+    [ -z "$unchecked" ] && return 0
+    echo "MCP server(s) registered but not health-checked:$unchecked (Claude Code starts no stdio server in a folder it does not trust; run doctor from a folder you have opened with claude)"
+    return 3
+  fi
   # A server that is registered but not connecting is not a failed install
   # step (50-claude left no marker); its binary usually went missing.
   [ -n "$missing" ] && echo "MCP server(s) not registered:$missing: $DOCTOR_FIX"

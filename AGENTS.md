@@ -6,7 +6,8 @@ This repository builds the person's Personal environment on a new machine with o
 
 - Never run Bootstrap, `chezmoi apply`, `bin/update` or any installer on a home that has `~/.config/develop-env/hold`, or on a Server whose home is shared (NFS) and in use, without the person's explicit go-ahead. Ask first and say which home it is.
 - On a machine that already has a working environment, run `chezmoi diff` and show it to the person before the first apply.
-- No admin rights: never run `sudo`, `apt`, `dnf` or elevated `winget`. Print the commands Bootstrap lists for missing system packages and let the person run them.
+- Admin rights: a Server has none, so never run `sudo`, `apt` or `dnf`; on macOS never run `sudo` either. Print the commands Bootstrap lists for missing system packages and let the person run them. A Windows Desktop is different (ruling 2026-12-14): elevated `winget` may run there without asking each time. Bootstrap sets up an elevated scheduled task behind one UAC prompt, and `desktop-app-upgrade.ps1` starts it to upgrade machine-wide installs. Only the person can approve a UAC prompt; never try to get around one.
+- On a Windows Desktop an update (the Bootstrap one-liner, or `desktop-app-upgrade.ps1`) closes every running app that has an upgrade: VS Code, the Claude and Codex apps, terminals, Node processes. Tell the person before running it, and never run it from inside a session they would lose.
 - Never put a Secret (API key, password, host address) or an absolute home path in the repository.
 
 ## Bootstrap order
@@ -27,7 +28,8 @@ Stop and ask; do not attempt these yourself.
 - Zotero: create the Bitwarden item `zotero` (folder `develop-env-settings`) with custom fields `api_key` (a key from https://www.zotero.org/settings/keys with library and notes access; write access optional) and `library_id` (your user library ID, shown on that page) once; apply then renders `~/.config/zotero-mcp/config.json`.
 - GitHub SSH key: paste the public key Bootstrap printed at https://github.com/settings/ssh/new.
 - Log in to Claude Code (`claude`) and Codex (`codex login`) on every role.
-- Any admin-rights commands Bootstrap printed (system packages, Homebrew's first install, elevated winget).
+- Any admin-rights commands Bootstrap printed (system packages, Homebrew's first install, a winget install that has no user scope, such as Docker Desktop).
+- Windows: approve the one UAC prompt that sets up the elevated upgrade task (declining keeps machine-wide upgrades manual).
 
 ## Done
 
@@ -35,6 +37,7 @@ Done when `bin/doctor` reports no FAIL (WARN allowed), for example Claude or Cod
 
 ## Migration notes for existing machines
 
+- codebase-memory-mcp is optional since 2026-12-14 and off by default. A machine that should keep it needs the empty file `~/.config/develop-env/codebase-memory` before its next update; without it the next apply takes the cbm hooks out of `~/.claude/settings.json` and stops checking the tool (the binary and its registrations stay). Never create that file unless the person asks for codebase-memory-mcp.
 - Codex asks once to re-trust the codebase-memory hooks, which are now bare commands.
 - `~/.local/bin/node` is re-pointed to fnm's default Node 24.
 - The codebase-memory-mcp installer stops running `codebase-memory-mcp` processes when it upgrades.

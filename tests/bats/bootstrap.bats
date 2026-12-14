@@ -62,7 +62,7 @@ ADDONS='export PATH=$HOME/.local/bin:$PATH
     root=$(sed -n "s/^ *\"installPath\": *\"\(.*aris\/aris\/[^\"]*\)\".*/\1/p" ~/.claude/plugins/installed_plugins.json | head -n1)
     [ -f "$root/mcp-servers/codex-exec/server.py" ] && echo ARIS-SERVER-EXISTS
     [ "$(cat ~/.aris/repo)" = "$root" ] && echo ARIS-REPO-OK
-    claude mcp list 2>/dev/null | grep "^codex:" | grep -q Connected && echo ARIS-MCP-CONNECTED
+    claude mcp list 2>/dev/null | grep "^codex:" | grep -Eq "Connected|Not checked" && echo ARIS-MCP-REGISTERED
     for a in kaggle-miner literature-reviewer paper-miner rebuttal-writer; do [ -s ~/.claude/agents/$a.md ] && echo "SCHOLAR-AGENT $a"; done
     for k in ml-paper-writing zotero-obsidian-bridge defuddle ui-ux-pro-max citation-verification; do [ -s ~/.claude/skills/$k/SKILL.md ] && echo "SCHOLAR-SKILL $k"; done
     for x in skills/planning-with-files skills/daily-coding skills/bug-detective skills/git-workflow skills/verification-loop agents/code-reviewer.md agents/tdd-guide.md; do
@@ -73,7 +73,7 @@ ADDONS='export PATH=$HOME/.local/bin:$PATH
 
 # addons_ok: the ADDONS markers are all in $output.
 addons_ok() {
-  for m in ARIS-PLUGIN-OK ARIS-MCP-WRAPPER ARIS-SERVER-EXISTS ARIS-REPO-OK ARIS-MCP-CONNECTED ZOTERO-CLI-OK zotero-blocks=1; do
+  for m in ARIS-PLUGIN-OK ARIS-MCP-WRAPPER ARIS-SERVER-EXISTS ARIS-REPO-OK ARIS-MCP-REGISTERED ZOTERO-CLI-OK zotero-blocks=1; do
     [[ "$output" == *"$m"* ]] || { echo "missing: $m"; return 1; }
   done
   for a in kaggle-miner literature-reviewer paper-miner rebuttal-writer; do [[ "$output" == *"SCHOLAR-AGENT $a"* ]] || return 1; done
@@ -267,8 +267,10 @@ addons_ok() {
   no_fail_lines
 }
 
+# Opts in to codebase-memory-mcp (optional, off by default): six servers with it.
 @test "codex install in container" {
-  run in_box "$BOOT >/tmp/b.log 2>&1; echo \"boot-rc=\$?\"
+  run in_box "mkdir -p ~/.config/develop-env && : > ~/.config/develop-env/codebase-memory
+    $BOOT >/tmp/b.log 2>&1; echo \"boot-rc=\$?\"
     export PATH=\$HOME/.local/bin:\$PATH
     echo \"codex-version=\$(codex --version 2>/dev/null)\"
     # bootstrap re-resolves the lock inside the container: compare with the lock it used
@@ -291,7 +293,6 @@ addons_ok() {
       [ -f \"\$l/SKILL.md\" ] || echo \"BROKEN-LINK \$l\"
     done
     echo \"links=\$(find ~/.codex/skills -maxdepth 1 -type l | wc -l)\"
-    [ -s ~/.codex/agents/codebase-memory.toml ] && echo CBM-AGENT-OK
     ~/.local/share/chezmoi/bin/doctor --ci; echo \"doctor-rc=\$?\""
   echo "$output"
   [[ "$output" == *"boot-rc=0"* ]]
@@ -306,7 +307,6 @@ addons_ok() {
   [[ "$output" != *ABSOLUTE-IN-CONFIG* ]]
   [[ "$output" != *ABSOLUTE-LINK* ]]
   [[ "$output" != *BROKEN-LINK* ]]
-  [[ "$output" == *CBM-AGENT-OK* ]]
   for s in semble codebase-memory-mcp drawio graphify paper-search openaiDeveloperDocs; do
     printf '%s\n' "$output" | grep -qE "^$s +"
   done

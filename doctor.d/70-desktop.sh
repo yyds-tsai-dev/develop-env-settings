@@ -1,12 +1,16 @@
-# macOS Desktop checks (WezTerm, VS Code, git, gh, Nerd Font, ~/.ssh/config).
+# macOS Desktop checks (WezTerm, VS Code, the Claude app, the Codex app, Docker
+# Desktop, git, gh, Nerd Font, ~/.ssh/config).
 # Protocol: see bin/doctor. Registers nothing off macOS (Windows: 70-desktop.ps1).
 # Homebrew-installed apps WARN when missing: Homebrew itself needs admin rights,
 # so 70-desktop may only have printed its install command. --ci: the
 # Secret-backed ~/.ssh/config check is SKIP.
 [ "$(uname -s)" = Darwin ] || return 0
 
-_desktop_app() {  # _desktop_app CMD APP: CMD on PATH or APP.app in ~/Applications or /Applications
-  command -v "$1" >/dev/null 2>&1 || [ -d "$HOME/Applications/$2.app" ] || [ -d "/Applications/$2.app" ]
+_app_bundle() {  # _app_bundle APP: APP.app in ~/Applications or /Applications
+  [ -d "$HOME/Applications/$1.app" ] || [ -d "/Applications/$1.app" ]
+}
+_desktop_app() {  # _desktop_app CMD APP: CMD on PATH or the APP bundle
+  command -v "$1" >/dev/null 2>&1 || _app_bundle "$2"
 }
 
 check_git() {
@@ -32,6 +36,25 @@ check_vscode() {
   echo "VS Code missing (brew install --cask --appdir=~/Applications visual-studio-code)"; return 3
 }
 register check_vscode
+
+# The bundles only, never the `claude` or `codex` command: those are the CLIs.
+check_claude_app() {
+  _app_bundle Claude && return 0
+  echo "Claude app missing (brew install --cask --appdir=~/Applications claude)"; return 3
+}
+register check_claude_app
+
+check_codex_app() {
+  _app_bundle ChatGPT || _app_bundle Codex && return 0   # Codex.app: the discontinued codex-app cask
+  echo "Codex app missing (brew install --cask --appdir=~/Applications chatgpt)"; return 3
+}
+register check_codex_app
+
+check_docker_desktop() {
+  _app_bundle Docker && return 0
+  echo "Docker Desktop missing (needs admin rights: brew install --cask docker-desktop)"; return 3
+}
+register check_docker_desktop
 
 check_nerd_font() {
   local f

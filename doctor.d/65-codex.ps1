@@ -1,7 +1,8 @@
 # Codex checks (PowerShell twin of 65-codex.sh): install, MCP servers in
 # config.toml, skills, bundle drift, login. -Ci: login is SKIP. On a plain
-# Desktop only the url MCP servers and those whose command exists are expected,
-# and the codebase-memory skill only when codebase-memory-mcp is installed.
+# Desktop only the url MCP servers and those whose command exists are expected.
+# codebase-memory-mcp is optional: its server is expected only when it is opted
+# in (Test-CodebaseMemory), and its Codex skill is checked only when installed.
 # Skills are directory junctions on Windows (absolute by nature), so the sh
 # twin's relative-link check does not apply.
 
@@ -24,6 +25,7 @@ function Get-CodexMcpNames {
         if ($l -match '^  - name: *(\S+)') { $n = $Matches[1] -replace '^mcp-', ''; $c = '' }
         elseif ($l -match '^    command: *(\S+)') { $c = $Matches[1] }
         elseif ($l -match '^    clients:.*codex') {
+            if ($c -eq 'codebase-memory-mcp' -and -not (Test-CodebaseMemory)) { continue }   # optional, not opted in
             if ($c -and (Test-CodexDesktop) -and -not (Get-Command $c -ErrorAction SilentlyContinue)) { continue }
             $n
         }
@@ -103,7 +105,6 @@ function check_codex_skills {
         if (-not ($lines | Where-Object { $_.StartsWith("bundle $name ") })) { $missing += $name }
     }
     $want = @(Get-CodexSkillDirs)
-    if (-not (Test-CodexDesktop) -or (Get-Command codebase-memory-mcp -ErrorAction SilentlyContinue)) { $want += 'codebase-memory' }
     foreach ($d in $want) { if ($lines -notcontains "skill $d") { $missing += $d } }
     if (-not (Test-Path (Join-Path $sk 'codex-queue-workflow/SKILL.md'))) { $missing += 'codex-queue-workflow' }
     foreach ($l in $lines) {

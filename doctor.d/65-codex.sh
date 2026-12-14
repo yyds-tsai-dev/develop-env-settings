@@ -1,8 +1,9 @@
 # Codex checks (install, MCP servers in config.toml, skills, login).
 # Protocol: see bin/doctor. --ci: login is SKIP. Every role: on a plain Desktop
 # only the url MCP servers and those whose command exists are expected in
-# config.toml, and the codebase-memory skill only when codebase-memory-mcp is
-# installed (55-codex and merge_codex_config.py --desktop skip the others).
+# config.toml (55-codex and merge_codex_config.py --desktop skip the others).
+# codebase-memory-mcp is optional: its server is expected only when it is opted
+# in (doctor_cbm_on), and its Codex skill is checked only when it is installed.
 
 _codex_manifest() { echo "$DOCTOR_ROOT/home/.chezmoidata/manifest.yaml"; }
 
@@ -27,6 +28,7 @@ _codex_mcp_names() {
        s && /^    command:/ { c = $2 }
        s && /^    clients:/ && /codex/ { print n, c }' "$(_codex_manifest)" |
   while read -r n c; do
+    if [ "$c" = codebase-memory-mcp ] && ! doctor_cbm_on; then continue; fi
     if [ "$c" != - ] && _codex_desktop && ! command -v "$c" >/dev/null 2>&1; then continue; fi
     echo "$n"
   done
@@ -89,9 +91,7 @@ check_codex_skills() {
   local b d kind name missing= broken= abs=
   [ -f "$st" ] || { echo "$st missing: $DOCTOR_FIX"; return 1; }
   for b in $(_codex_bundles); do grep -q "^bundle $b " "$st" || missing="$missing $b"; done
-  local cbm=codebase-memory
-  if _codex_desktop && ! command -v codebase-memory-mcp >/dev/null 2>&1; then cbm=; fi
-  for d in codex-queue-workflow $cbm $(_codex_skill_dirs); do
+  for d in codex-queue-workflow $(_codex_skill_dirs); do
     grep -qx "skill $d" "$st" || [ "$d" = codex-queue-workflow ] || missing="$missing $d"
   done
   [ -f "$sk/codex-queue-workflow/SKILL.md" ] || missing="$missing codex-queue-workflow"

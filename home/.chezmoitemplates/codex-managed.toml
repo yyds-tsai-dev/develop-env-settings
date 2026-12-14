@@ -4,7 +4,10 @@
        server carries tool_timeout_sec (the entry's tool_timeout_sec, default 120).
        The PreToolUse Bash hook is rtk's (`rtk init -g --codex` would write it to
        ~/.codex/hooks.json; it lives here so Codex reads hooks from one place).
-       Everything not listed here (projects, hooks.state, ...) stays machine-local. */ -}}
+       Everything not listed here (projects, hooks.state, ...) stays machine-local.
+       codebase-memory-mcp (its server and its two hooks) is optional: rendered
+       only when opted in (.codebaseMemory). */ -}}
+{{- $cbm := index . "codebaseMemory" | default false -}}
 # Unmanaged, kept machine-local: marketplaces.openai-bundled, plugins."visualize@openai-bundled", [projects.*], hooks.state.
 model = "gpt-6-astra"
 model_context_window = 1000000
@@ -12,7 +15,7 @@ model_auto_compact_token_limit = 400000
 model_reasoning_effort = "medium"
 approvals_reviewer = "user"
 {{- range .mcp }}
-{{- if has "codex" .clients }}
+{{- if and (has "codex" .clients) (or $cbm (ne (index . "command" | default "") "codebase-memory-mcp")) }}
 {{- $v := index $.versions .name }}
 {{- $args := list }}
 {{- range (index . "args" | default list) }}
@@ -47,6 +50,7 @@ matcher = "Bash"
 [[hooks.PreToolUse.hooks]]
 type = "command"
 command = "rtk hook codex"
+{{- if $cbm }}
 
 [[hooks.SessionStart]]
 matcher = "startup|resume|clear|compact"
@@ -63,6 +67,7 @@ matcher = "*"
 type = "command"
 command = "codebase-memory-mcp hook-augment"
 timeout = 5
+{{- end }}
 
 [tui]
 status_line = ["model-with-reasoning", "permissions", "weekly-limit", "context-window-size", "context-used", "thread-name"]

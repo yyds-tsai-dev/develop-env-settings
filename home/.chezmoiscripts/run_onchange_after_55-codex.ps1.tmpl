@@ -95,7 +95,12 @@ try {
 }
 $state = New-Object Collections.Generic.List[string]
 
+{{ if index . "codebaseMemory" -}}
 # --- codebase-memory-mcp skill and agents for Codex ---
+# Rendered only when codebase-memory-mcp is opted in (ruling 2026-12-14: the
+# opt-in file ~/.config/develop-env/codebase-memory). Without the tool, or
+# when its installer writes no Codex skill, they are left out with one warning,
+# no retry marker and no Doctor FAIL.
 # Its MCP server and hooks are in the managed config.toml with a bare command.
 # The installer stops running cbm sessions, so it runs only when the installed
 # cbm version differs from the one the copies came from.
@@ -108,7 +113,7 @@ foreach ($f in 'skills\codebase-memory\SKILL.md', 'agents\codebase-memory.toml',
 }
 if (-not (Test-Path $stamp) -or "$(Get-Content -Raw $stamp -ErrorAction SilentlyContinue)".Trim() -ne $cbmHave) { $need = $true }
 if (-not $cbmHave) {
-    Skip-Step 'codebase-memory-mcp not installed on this desktop; skipping its Codex skill and agents'
+    Skip-Step 'codebase-memory-mcp not installed; skipping its Codex skill and agents (optional)'
 } elseif ($need) {
     $tmp = New-TempDir
     New-Item -ItemType Directory -Force -Path (Join-Path $tmp '.codex') | Out-Null
@@ -133,10 +138,14 @@ if (-not $cbmHave) {
         }
         [IO.File]::WriteAllText($stamp, "$cbmHave`n")
     } else {
-        Warn-Step "codebase-memory-mcp install --clients=codex failed: $(($log | Select-Object -Last 3) -join ' ')"
+        Skip-Step "codebase-memory-mcp install --clients=codex wrote no Codex skill; leaving it and its agents out (optional): $(($log | Select-Object -Last 3) -join ' ')"
     }
     Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $tmp
 }
+{{- else -}}
+# codebase-memory-mcp is optional and not opted in on this machine: its Codex
+# skill and agents are not installed (an earlier copy is kept and recorded).
+{{- end }}
 if (Test-Path (Join-Path $SK 'codebase-memory\SKILL.md')) { $state.Add('skill codebase-memory') }
 
 # --- junction helpers ---

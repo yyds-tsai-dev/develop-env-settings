@@ -2,9 +2,11 @@
 Windows runs the PowerShell twin, run_onchange_after_50-claude.ps1. */ -}}
 {{- if ne .chezmoi.os "windows" -}}
 {{- $cbm := index .versions "codebase-memory-mcp" | default "" -}}
+{{- $cbmOn := index . "codebaseMemory" | default false -}}
 #!/bin/sh
 # Claude Code: native install when missing, codebase-memory-mcp via its upstream
-# installer (which writes its hooks, agents and skill), third-party skills,
+# installer (which writes its hooks, agents and skill; optional: only with the
+# opt-in file ~/.config/develop-env/codebase-memory), third-party skills,
 # marketplaces and plugins from the Manifest, user-scope MCP servers at locked
 # versions, then re-applies ~/.claude/settings.json because the cbm installer
 # and `claude plugin marketplace add` rewrite it. Never logs in (Doctor checks
@@ -72,6 +74,7 @@ fi
 CLAUDE_OK=
 if claude --version >/dev/null 2>&1; then CLAUDE_OK=1; else warn "claude missing; skipping plugins and MCP servers"; fi
 
+{{ if $cbmOn -}}
 # --- codebase-memory-mcp (upstream installer pinned to the lock) ---
 # The installer rewrites settings.json hooks and registers the MCP server with an
 # absolute path; both are put back below. --clients=claude: Codex is configured
@@ -95,6 +98,11 @@ if [ "$(codebase-memory-mcp --version 2>/dev/null)" != "codebase-memory-mcp $CBM
     fi
     rm -rf "$tmp"
 fi
+{{- else -}}
+# codebase-memory-mcp is optional and not opted in on this machine: nothing of
+# it is installed, registered or hooked. To opt in: touch
+# ~/.config/develop-env/codebase-memory and run bin/update.
+{{- end }}
 
 # --- third-party skills ---
 # fetch_skill DIR URL: install URL as ~/.claude/skills/DIR/SKILL.md
@@ -255,7 +263,7 @@ mcp_server() {
 }
 if [ -n "$CLAUDE_OK" ]; then
 {{- range .mcp }}
-{{- if has "claude" .clients }}
+{{- if and (has "claude" .clients) (or $cbmOn (ne (index . "command" | default "") "codebase-memory-mcp")) }}
 {{- $v := index $.versions .name }}
 {{- $cl := .command | squote }}
 {{- range .args }}{{ $cl = printf "%s %s" $cl (ternary (replace "{version}" ($v | toString) .) (. | replace "=={version}" "" | replace "@{version}" "@latest") (not (empty $v)) | squote) }}{{ end }}

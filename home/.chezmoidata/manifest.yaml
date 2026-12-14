@@ -29,7 +29,7 @@ mcp:
     args: ["--python", "3.12", "--from", "semble[mcp]=={version}", "semble"]   # 3.12: the newest CPython lacks wheels and the Server has no C compiler
     clients: [claude, codex]
   - name: mcp-codebase-memory-mcp
-    source: none   # version follows the codebase-memory-mcp installer
+    source: none   # version follows the codebase-memory-mcp installer; optional: only with the opt-in file ~/.config/develop-env/codebase-memory
     command: codebase-memory-mcp
     args: []
     clients: [claude, codex]

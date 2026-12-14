@@ -2,6 +2,7 @@
 of run_onchange_after_50-claude.sh. */ -}}
 {{- if eq .chezmoi.os "windows" -}}
 {{- $cbm := index .versions "codebase-memory-mcp" | default "" -}}
+{{- $cbmOn := index . "codebaseMemory" | default false -}}
 # Claude Code: the official native installer (user scope, no admin) when
 # missing, codebase-memory-mcp via its upstream install.ps1 (binary only, then
 # `codebase-memory-mcp install --clients=claude` writes its hooks, agents and
@@ -71,7 +72,10 @@ if (-not (Test-Claude)) {
 $claudeOk = Test-Claude
 if (-not $claudeOk) { Warn-Step 'claude missing; skipping plugins and MCP servers' }
 
+{{ if $cbmOn -}}
 # --- codebase-memory-mcp (upstream installer pinned to the lock) ---
+# Optional: this block is rendered only with the opt-in file
+# ~/.config/develop-env/codebase-memory.
 # install.ps1 has no --clients: it installs the binary into ~/.local/bin with
 # --skip-config, then the binary configures Claude only (Codex is not on a
 # Desktop). Its hooks and MCP registration are put back below.
@@ -102,6 +106,11 @@ if (($cbmHave -ne "codebase-memory-mcp $cbmVersion") -and ($cbmVersion -or -not 
         Warn-Step "could not download the codebase-memory-mcp $ref installer"
     }
 }
+{{- else -}}
+# codebase-memory-mcp is optional and not opted in on this machine: nothing of
+# it is installed, registered or hooked. To opt in: create the empty file
+# ~/.config/develop-env/codebase-memory and re-run the bootstrap one-liner.
+{{- end }}
 
 # --- third-party skills ---
 # Get-Skill DIR URL: install URL as ~/.claude/skills/DIR/SKILL.md
@@ -328,7 +337,7 @@ if ($claudeOk) {
         }
     }
 {{- range .mcp }}
-{{- if has "claude" .clients }}
+{{- if and (has "claude" .clients) (or $cbmOn (ne (index . "command" | default "") "codebase-memory-mcp")) }}
 {{- $v := index $.versions .name }}
     if (-not (Test-Cmd {{ .command | squote }})) {
         Skip-Step '{{ .command }} not found on this desktop; skipping MCP server {{ trimPrefix "mcp-" .name }}'
