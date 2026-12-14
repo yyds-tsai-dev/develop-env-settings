@@ -18,7 +18,7 @@ Out: project toolchains and secrets (DREAMPlace, OpenROAD, CUDA, Innovus, projec
 | Role | OS | Gets |
 |---|---|---|
 | Server | Linux x86_64, no admin rights | Full environment, all under userland paths |
-| Desktop | Windows, macOS | VS Code client pieces, WezTerm, git, gh, SSH client + key, Nerd Font, Bitwarden CLI, rtk, ccusage, zotero-cli, Claude Code and Codex (same user files, generic agents, plugins, skills, bundles and status line as a Server; MCP servers only where their runtime exists) |
+| Desktop | Windows, macOS | VS Code client pieces, WezTerm, the Claude app, the Codex app, Docker Desktop, git, gh, SSH client + key, Nerd Font, Bitwarden CLI, rtk, ccusage, zotero-cli, Claude Code and Codex (same user files, generic agents, plugins, skills, bundles and status line as a Server; MCP servers only where their runtime exists) |
 | Desktop + Server | macOS (opt-in) | Both, Server tools via Homebrew |
 | Server via WSL2 | Windows | Treated as a Linux Server |
 
@@ -60,6 +60,7 @@ Steps that need admin rights (system packages, Homebrew's first install, elevate
 - **Status line**: existing Go program vendored; GitHub Actions publishes linux-amd64, darwin-arm64 and windows-amd64 binaries as releases; install downloads the matching one, building locally only when Go is present.
 - **Codex**: standalone installer; `AGENTS.md`, generic agents (deep-reasoner, fast-worker), own skill `codex-queue-workflow` vendored, skill bundles reinstalled at Version-lock versions. Its MCP servers include one remote server, `openaiDeveloperDocs` (`url = "https://developers.openai.com/mcp"`, `tool_timeout_sec = 60`), declared in the Manifest with a `url` instead of a command, on every role; Claude Code does not get it.
 - **VS Code**: Desktop settings via VS Code Settings Sync; `remote.SSH.defaultExtensions` list kept in the repo (applied through Settings Sync) plus a fallback script using the server-side `code --install-extension`. JetBrainsMono Nerd Font installed on Desktops and set for the VS Code terminal.
+- **Desktop apps**: VS Code, the Claude app and the Codex app are installed in user scope (winget on Windows, where the Codex app is `OpenAI.ChatGPT`; Homebrew casks on macOS). Docker Desktop needs admin rights, so its install command is only printed. They track their latest release and have no Version lock. On macOS they update themselves. On Windows `~/.local/bin/desktop-app-upgrade.ps1` upgrades them through winget, together with WezTerm, git, gh and the other frequently released winget tools a Desktop may carry (PowerShell, Node.js, Go, Bun, Oh My Posh; it installs none of them): Bootstrap runs it after every apply (so every update does), and a per-user scheduled task (`develop-env desktop app upgrade`, no admin) runs it every 5 days at 04:00 or at the next logon after a missed start. It never upgrades a running app (an upgrade would close it and the sessions in it), and for a machine-wide install (an HKLM uninstall entry: Docker Desktop, or git installed for all users) it only prints the elevated command.
 - **WezTerm**: font, colour scheme, SSH domains; connecting to a Server attaches `tmux new -As wez` so sessions survive disconnects, separate from any VS Code tmux session.
 
 ## Secrets

@@ -16,7 +16,8 @@
 # 5. Backs up every existing target `chezmoi status` reports as changing into
 #    ~/.dotfiles-backup-<YYYYmmdd-HHMMSS>/; if `chezmoi status` fails, apply is
 #    skipped.
-# 6. chezmoi apply, bin/machine-local (through Git Bash), bin/doctor.ps1.
+# 6. chezmoi apply, bin/machine-local (through Git Bash), the desktop app
+#    upgrade (~/.local/bin/desktop-app-upgrade.ps1), bin/doctor.ps1.
 #    Exit status: 1 if apply failed or was skipped, else Doctor's.
 #
 # --role: desktop (the only Windows role; Server use goes through WSL2, where
@@ -193,6 +194,11 @@ function Invoke-DevenvBootstrap([string[]]$Argv) {
     }
 
     & $machineLocal
+
+    # Desktop apps and tools that track winget's latest (no Version lock):
+    # upgraded on every run, so an update covers them; a running app is skipped.
+    $appUpgrade = Join-Path $HOME '.local\bin\desktop-app-upgrade.ps1'
+    if ($applyRc -eq 0 -and (Test-Path $appUpgrade)) { & $appUpgrade }
 
     $doctor = Join-Path $wt 'bin\doctor.ps1'
     if ($ci) { & $doctor -Ci } else { & $doctor }

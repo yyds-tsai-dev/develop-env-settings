@@ -213,6 +213,8 @@ EOF
     [ ! -e "$SB_DEST/$p" ] || { echo "server-only $p rendered on a desktop" >&2; false; }
   done
   [ -f "$SB_DEST/.wezterm.lua" ]
+  # the winget app upgrade script is a Windows file
+  if is_windows; then [ -s "$SB_DEST/.local/bin/desktop-app-upgrade.ps1" ]; else [ ! -e "$SB_DEST/.local/bin/desktop-app-upgrade.ps1" ]; fi
   # Claude Code (not Codex) on every Desktop: the same user files as a Server
   for p in .claude/CLAUDE.md .claude/settings.json .claude/agents/worker.md .claude/agents/semble-search.md; do
     [ -s "$SB_DEST/$p" ] || { echo "$p missing on a desktop" >&2; false; }
@@ -238,13 +240,16 @@ EOF
   [ ! -e "$SB_DEST/.ssh/config" ]
 }
 
-@test "macOS desktop script installs wezterm, git, gh, vscode and the font in user scope" {
+@test "macOS desktop script installs wezterm, git, gh, vscode, the Claude and Codex apps and the font in user scope" {
   init_desktop
   f="$(render_for darwin run_onchange_after_70-desktop.sh.tmpl)"
   head -n1 "$f" | grep -q '^#!/bin/sh'
   sh -n "$f"
   grep -q 'install --cask --appdir="$HOME/Applications"' "$f"
-  for p in wezterm visual-studio-code git gh; do grep -qw "$p" "$f"; done
+  for p in wezterm visual-studio-code claude codex-app git gh; do grep -qw "$p" "$f"; done
+  # Docker Desktop is never installed here, only printed with the admin steps
+  grep -qx '  brew install --cask docker-desktop"' "$f"
+  [ "$(grep -c 'docker-desktop' "$f")" -eq 2 ]
   grep -q 'Library/Fonts' "$f"
   ! grep -q 'sudo ' "$f"
 }
@@ -313,7 +318,14 @@ EOF
   f="$(render_for windows run_onchange_after_70-desktop.ps1.tmpl)"
   [ -s "$f" ]
   grep -q -- '--scope user' "$f"
-  for id in wez.wezterm Git.Git GitHub.cli Microsoft.VisualStudioCode; do grep -qF "$id" "$f"; done
+  for id in wez.wezterm Git.Git GitHub.cli Microsoft.VisualStudioCode Anthropic.Claude OpenAI.ChatGPT; do grep -qF "$id" "$f"; done
+  # Docker Desktop needs admin rights: only in the printed list, never in $packages
+  grep -qxF "\$adminPackages = @('Docker.DockerDesktop')" "$f"
+  [ "$(grep -c 'Docker.DockerDesktop' "$f")" -eq 1 ]
+  # the upgrade task runs the managed script every 5 days
+  grep -q "Register-ScheduledTask -TaskName 'develop-env desktop app upgrade'" "$f"
+  grep -qF "New-ScheduledTaskTrigger -Daily -DaysInterval 5 " "$f"
+  grep -qF 'desktop-app-upgrade.ps1' "$f"
   grep -q 'LOCALAPPDATA' "$f"
   ! grep -qi 'runas\|sudo ' "$f"
   if command -v pwsh >/dev/null 2>&1; then
@@ -325,11 +337,49 @@ EOF
 
 @test "bootstrap.ps1 and the PowerShell doctor files parse" {
   command -v pwsh >/dev/null 2>&1 || skip "pwsh not installed"
-  for f in bootstrap.ps1 bin/doctor.ps1 doctor.d/*.ps1 lib/*.ps1; do
+  for f in bootstrap.ps1 bin/doctor.ps1 doctor.d/*.ps1 lib/*.ps1 home/dot_local/bin/desktop-app-upgrade.ps1; do
     run ps_parse "$REPO_ROOT/$f"
     echo "$f: $output"
     [ "$status" -eq 0 ]
   done
+}
+
+@test "desktop-app-upgrade.ps1 upgrades only a per-user install that has an upgrade and is not running" {
+  command -v pwsh >/dev/null 2>&1 || skip "pwsh not installed"
+  # Stubs: every listed package but the Codex app has an upgrade. VS Code is
+  # running, and so is Claude Code's CLI (claude.exe), which is not the Claude
+  # app. Docker Desktop and Git are machine-wide installs (HKLM).
+  cat > "$SB/run.ps1" <<'PSEOF'
+function winget {
+    if ($args[0] -eq 'list') { if ($args[2] -ne 'OpenAI.ChatGPT') { "Name $($args[2]) 1.0 2.0 winget" }; return }
+    Add-Content -Path $env:T_CALLS -Value ($args -join ' ')
+    $global:LASTEXITCODE = 0
+}
+function Get-Process {
+    [pscustomobject]@{ Path = 'C:\Users\x\AppData\Local\Programs\Microsoft VS Code\Code.exe' }
+    [pscustomobject]@{ Path = 'C:\Users\x\.local\bin\claude.exe' }
+}
+function Get-ItemProperty {
+    [pscustomobject]@{ DisplayName = 'Docker Desktop' }
+    [pscustomobject]@{ DisplayName = 'Git' }
+    [pscustomobject]@{ DisplayName = 'GitHub Desktop' }
+}
+& $env:T_SCRIPT
+exit $LASTEXITCODE
+PSEOF
+  : > "$SB/calls"
+  T_CALLS="$SB/calls" T_SCRIPT="$REPO_ROOT/home/dot_local/bin/desktop-app-upgrade.ps1" run pwsh -NoProfile -File "$SB/run.ps1"
+  echo "$output"; cat "$SB/calls"
+  [ "$status" -eq 0 ]
+  for id in Anthropic.Claude wez.wezterm GitHub.cli Microsoft.PowerShell OpenJS.NodeJS.24 GoLang.Go Oven-sh.Bun JanDeDobbeleer.OhMyPosh; do
+    grep -q "^upgrade --id $id -e --silent " "$SB/calls"
+  done
+  [ "$(grep -c . "$SB/calls")" -eq 8 ]
+  [[ "$output" == *"Microsoft.VisualStudioCode is running: not upgraded"* ]]
+  for id in Docker.DockerDesktop Git.Git; do
+    [[ "$output" == *"$id has an upgrade that needs admin rights"*"winget upgrade --id $id -e"* ]]
+  done
+  [[ "$output" != *"OpenAI.ChatGPT"* ]]
 }
 
 @test "doctor.ps1 prints WARN for an advisory check and still exits 0" {

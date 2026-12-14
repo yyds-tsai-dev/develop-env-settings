@@ -1,18 +1,24 @@
 {{- if and .isDesktop (eq .chezmoi.os "windows") -}}
-# Windows Desktop: WezTerm, git, gh and VS Code through winget in user scope,
-# and JetBrainsMono Nerd Font (latest Nerd Fonts release) into the per-user
-# font dir. No admin rights: a package whose installer has no user scope is
-# printed, at the end, as the elevated winget command to run. Already installed
-# packages are skipped. Never aborts apply. A failed font download leaves a
-# retry marker with a fresh nonce, so the next apply reruns this after every
-# failure; a clean run removes it.
+# Windows Desktop: WezTerm, git, gh, VS Code, the Claude app and the Codex app
+# (winget's OpenAI.ChatGPT) through winget in user scope, and JetBrainsMono
+# Nerd Font (latest Nerd Fonts release) into the per-user font dir. No admin
+# rights: a package whose installer has no user scope (Docker Desktop always)
+# is printed, at the end, as the elevated winget command to run. Already
+# installed packages are skipped here; ~/.local/bin/desktop-app-upgrade.ps1
+# upgrades them, Docker Desktop and the other winget tools it lists: Bootstrap
+# runs it after every apply, and the per-user scheduled task registered below
+# runs it every 5 days (no admin). Never aborts apply. A failed font download or task
+# registration leaves a retry marker with a fresh nonce, so the next apply
+# reruns this after every failure; a clean run removes it.
 {{ template "retry-marker" (dict "chezmoi" .chezmoi "name" "70-desktop") }}
 $ErrorActionPreference = 'Continue'
 {{ template "retry-ps1" "70-desktop" }}
 $failed = $false
 $admin = @()
 
-$packages = @('wez.wezterm', 'Git.Git', 'GitHub.cli', 'Microsoft.VisualStudioCode')
+$packages = @('wez.wezterm', 'Git.Git', 'GitHub.cli', 'Microsoft.VisualStudioCode', 'Anthropic.Claude', 'OpenAI.ChatGPT')
+# The installer needs admin rights: never run here, only printed.
+$adminPackages = @('Docker.DockerDesktop')
 if (Get-Command winget -ErrorAction SilentlyContinue) {
     foreach ($id in $packages) {
         winget list --id $id -e --accept-source-agreements *> $null
@@ -23,8 +29,26 @@ if (Get-Command winget -ErrorAction SilentlyContinue) {
             $admin += "winget install --id $id -e --scope machine --accept-package-agreements --accept-source-agreements"
         }
     }
+    foreach ($id in $adminPackages) {
+        winget list --id $id -e --accept-source-agreements *> $null
+        if ($LASTEXITCODE -ne 0) { $admin += "winget install --id $id -e --accept-package-agreements --accept-source-agreements" }
+    }
 } else {
-    Write-Warning 'winget not found; skipping WezTerm, git, gh and VS Code (install App Installer from the Microsoft Store)'
+    Write-Warning 'winget not found; skipping WezTerm, git, gh, VS Code, the Claude app and the Codex app (install App Installer from the Microsoft Store)'
+}
+
+# --- desktop app upgrade every 5 days (per-user scheduled task, no admin) ---
+# 04:00, or as soon as the person is logged on after a missed start: mostly
+# before the apps are open, and desktop-app-upgrade.ps1 skips a running app.
+try {
+    $upgrade = Join-Path $HOME '.local\bin\desktop-app-upgrade.ps1'
+    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$upgrade`""
+    $trigger = New-ScheduledTaskTrigger -Daily -DaysInterval 5 -At '04:00'
+    $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 1)
+    Register-ScheduledTask -TaskName 'develop-env desktop app upgrade' -Action $action -Trigger $trigger -Settings $settings -Force -ErrorAction Stop | Out-Null
+} catch {
+    Write-Warning "could not register the desktop app upgrade task (re-running the bootstrap one-liner retries): $_"
+    $failed = $true
 }
 
 # --- JetBrainsMono Nerd Font (per-user fonts, no admin) ---
