@@ -87,37 +87,6 @@ if (-not $current -and (Test-Path $upgrade)) {
     }
 }
 
-# --- machine-wide upgrades: an elevated scheduled task, set up behind one UAC prompt ---
-# Up to date when the task exists and its admin-protected copy of the upgrade
-# script is the managed one. A declined prompt is not retried (no nagging at
-# every update); Doctor warns and names the command.
-$machineTask = 'develop-env desktop app upgrade (admin)'
-$protected = Join-Path $env:ProgramFiles 'develop-env\desktop-app-upgrade.ps1'
-& schtasks /query /tn $machineTask *> $null
-$current = ($LASTEXITCODE -eq 0) -and (Test-Path $protected) -and (Test-Path $upgrade) -and
-    ((Get-FileHash $protected).Hash -eq (Get-FileHash $upgrade).Hash)
-if (-not $current -and (Test-Path $upgrade)) {
-    $elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-    # the Administrators SID is in the token (deny-only until elevated) only for an administrator
-    $isAdmin = [bool]((& (Join-Path $env:SystemRoot 'System32\whoami.exe') /groups /fo csv) -match 'S-1-5-32-544')
-    try {
-        if ($elevated) {
-            & $upgrade -RegisterMachineTask
-            if ($LASTEXITCODE -ne 0) { throw 'the registration failed' }
-        } elseif ({{ if .ci }}$true{{ else }}$false{{ end }}) {
-            Write-Warning 'CI without elevation: the elevated upgrade task is not set up'
-        } elseif ($isAdmin) {
-            Write-Output 'Windows asks once for admin rights (UAC): it sets up the scheduled task that upgrades machine-wide installs without asking again. Declining keeps those upgrades manual.'
-            $p = Start-Process -FilePath 'powershell.exe' -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList "-NoLogo -NoProfile -ExecutionPolicy Bypass -File `"$upgrade`" -RegisterMachineTask"
-            if ($p.ExitCode -ne 0) { throw 'the registration failed' }
-        } else {
-            Write-Warning 'this account is not an administrator: machine-wide installs are upgraded by hand (their commands are printed)'
-        }
-    } catch {
-        Write-Warning "elevated upgrade task not set up, machine-wide installs are upgraded by hand: $_"
-    }
-}
-
 # --- JetBrainsMono Nerd Font (per-user fonts, no admin) ---
 $fonts = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts'
 $reg = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts'

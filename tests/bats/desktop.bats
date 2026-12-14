@@ -325,6 +325,7 @@ EOF
   # the upgrade task runs the managed script every 5 days
   grep -q "Register-ScheduledTask -TaskName 'develop-env desktop app upgrade'" "$f"
   grep -qF "New-ScheduledTaskTrigger -Daily -DaysInterval 5 -At '08:00'" "$f"
+  [ "$(grep -c -- '-Verb RunAs' "$f")" -eq 1 ]   # one UAC prompt: the elevated-task block is there once
   # the elevated task: set up through the managed script, rerun when that script changes
   grep -qF -- '-RegisterMachineTask' "$f"
   grep -qF -- '-Verb RunAs' "$f"
