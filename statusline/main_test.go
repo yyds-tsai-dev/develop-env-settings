@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -48,5 +50,26 @@ func TestRendersOneLineFromSampleInput(t *testing.T) {
 	}
 	if strings.HasSuffix(got, "\n\n") {
 		t.Fatalf("trailing blank line: %q", got)
+	}
+}
+
+func TestTmuxSession(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a sh stub for tmux")
+	}
+	dir := t.TempDir()
+	stub := "#!/bin/sh\n[ \"$*\" = \"display-message -p -t %7 #S\" ] && echo work\n"
+	if err := os.WriteFile(filepath.Join(dir, "tmux"), []byte(stub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	t.Setenv("TMUX_PANE", "%7")
+	t.Setenv("TMUX", "/tmp/tmux-1/default,1,0")
+	if got := tmuxSession(); !strings.Contains(got, "▣ work") {
+		t.Fatalf("inside tmux: %q", got)
+	}
+	t.Setenv("TMUX", "")
+	if got := tmuxSession(); got != "" {
+		t.Fatalf("outside tmux: %q", got)
 	}
 }
