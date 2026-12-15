@@ -1,8 +1,10 @@
-{{- /* Server-only paths are ignored unless .isServer (a plain Desktop gets Claude Code and Codex, not the Server tools); Desktop-only unless .isDesktop; ~/.zshrc is macOS only. */ -}}
+{{- /* Server-only paths are ignored unless .isServer (a plain Desktop gets Claude Code and Codex, not the Server tools; fish also on a Windows Desktop); Desktop-only unless .isDesktop; ~/.zshrc is macOS only. */ -}}
 README.md
 {{ if not .isServer }}
 .ssh/authorized_keys
+{{   if ne .chezmoi.os "windows" }}
 .config/fish
+{{   end }}
 .config/git
 .tmux.conf
 .condarc
@@ -16,6 +18,7 @@ README.md
 {{ end }}
 {{ if eq .chezmoi.os "windows" }}
 .local/bin/aris-codex-mcp
+.config/fish/conf.d/vscode_remote_env.fish
 {{ else }}
 .local/bin/desktop-app-upgrade.ps1
 {{ end }}

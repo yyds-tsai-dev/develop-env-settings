@@ -3,6 +3,8 @@
 // remote.SSH.defaultExtensions: installed on each Server at connect time (the
 // list matches server-extensions.txt; bin/vscode-server-extensions is the
 // fallback run from a VS Code-connected terminal on the Server).
+// terminal.integrated.*.windows: a Windows Desktop opens MSYS2's fish (installed
+// by 75-fish.ps1) with the Windows home as HOME; tasks keep PowerShell.
 {
   "remote.SSH.defaultExtensions": [
     "anthropic.claude-code",
@@ -21,5 +23,16 @@
     "openai.codex-audio",
     "tamasfe.even-better-toml"
   ],
-  "terminal.integrated.fontFamily": "JetBrainsMono Nerd Font"
+  "terminal.integrated.fontFamily": "JetBrainsMono Nerd Font",
+  "terminal.integrated.defaultProfile.windows": "fish",
+  "terminal.integrated.profiles.windows": {
+    "fish": {
+      "path": "C:\\msys64\\usr\\bin\\fish.exe",
+      "args": ["-l"],
+      "env": { "HOME": "${env:USERPROFILE}", "MSYSTEM": "UCRT64", "MSYS2_PATH_TYPE": "inherit", "CHERE_INVOKING": "1" }
+    }
+  },
+  "terminal.integrated.automationProfile.windows": {
+    "path": "${env:windir}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+  }
 }

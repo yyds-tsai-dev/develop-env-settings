@@ -23,7 +23,7 @@ Bootstrap installs chezmoi and uv into `~/.local/bin`, resolves the Version lock
 | Role | OS | Gets |
 |---|---|---|
 | `server` | Linux x86_64 | Full environment under userland paths |
-| `desktop` | Windows, macOS | VS Code client pieces, WezTerm, the Claude app, the Codex app, Docker Desktop (needs admin rights: its install command is printed), git, gh, SSH client and key, Nerd Font, Bitwarden CLI, rtk, ccusage (Windows: only with a Node install), zotero-cli, Claude Code and Codex (same user files, plugins, skills, bundles, research add-ons and status line as a Server; MCP servers whose runtime is missing are skipped with a warning; on Windows drawio runs through `cmd /c npx` when Node exists, and Codex bundle skills are directory junctions) |
+| `desktop` | Windows, macOS | VS Code client pieces, WezTerm, the Claude app, the Codex app, Docker Desktop (needs admin rights: its install command is printed), git, gh, SSH client and key, Nerd Font, Bitwarden CLI, rtk, ccusage (Windows: only with a Node install), zotero-cli, Claude Code and Codex (same user files, plugins, skills, bundles, research add-ons and status line as a Server; MCP servers whose runtime is missing are skipped with a warning; on Windows drawio runs through `cmd /c npx` when Node exists, and Codex bundle skills are directory junctions). Windows also gets fish (MSYS2) with the Server's plugins and prompt, as the default shell of Windows Terminal and WezTerm |
 | `desktop+server` | macOS | Both, Server tools through Homebrew; zsh (`~/.zshrc` block) starts fish |
 
 A Windows Server use goes through WSL2 with role `server`.

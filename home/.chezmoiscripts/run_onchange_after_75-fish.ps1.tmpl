@@ -1,0 +1,72 @@
+{{- if eq .chezmoi.os "windows" -}}
+# Windows Desktop: fish as the shell a terminal opens, as on a Server. fish has
+# no native Windows build, so it is MSYS2's: MSYS2 is installed with winget when
+# C:\msys64 is missing, then fish, fzf, fd and bat with its pacman. HOME is the
+# Windows home, so fish reads the managed ~/.config/fish. fisher, the plugins and
+# the tide prompt are the Server's (template fish-setup). Windows Terminal gets a
+# "fish" profile (a settings fragment) as its default; WezTerm's default is in
+# ~/.wezterm.lua. PowerShell, cmd and Git Bash themselves are not changed.
+# Never aborts apply: a failure warns and leaves a retry marker with a fresh
+# nonce, so the next apply reruns this; a clean run removes it.
+# fish_plugins: {{ include "dot_config/fish/fish_plugins" | sha256sum }}
+{{ template "retry-marker" (dict "chezmoi" .chezmoi "name" "75-fish") }}
+$ErrorActionPreference = 'Continue'
+{{ template "retry-ps1" "75-fish" }}
+function Stop-Retry([string]$Message) { Write-Warning "$Message (re-running the bootstrap one-liner retries)"; Set-RetryMarker; exit 0 }
+
+$msys = 'C:\msys64'   # ponytail: MSYS2's default dir only, read its uninstall key if someone moves it
+$envExe = Join-Path $msys 'usr\bin\env.exe'
+if (-not (Test-Path $envExe)) {
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { Stop-Retry 'MSYS2 and winget are missing; skipping fish' }
+    winget install --id MSYS2.MSYS2 -e --silent --accept-package-agreements --accept-source-agreements
+    if (-not (Test-Path $envExe)) { Stop-Retry 'winget could not install MSYS2; skipping fish' }
+}
+
+# Only what is missing: installed MSYS2 packages are never upgraded from here.
+$need = @()
+if (-not (Test-Path (Join-Path $msys 'usr\bin\fish.exe'))) { $need += 'fish' }
+foreach ($p in 'fzf', 'fd', 'bat') {
+    if (-not (Test-Path (Join-Path $msys "ucrt64\bin\$p.exe"))) { $need += "mingw-w64-ucrt-x86_64-$p" }
+}
+if ($need) {
+    & $envExe PATH=/ucrt64/bin:/usr/bin /usr/bin/pacman -S --needed --noconfirm @need
+    if ($LASTEXITCODE -ne 0) { & $envExe PATH=/ucrt64/bin:/usr/bin /usr/bin/pacman -Sy --needed --noconfirm @need }   # no or an old package list
+    if ($LASTEXITCODE -ne 0) { Stop-Retry "pacman could not install $($need -join ', '); skipping fish" }
+}
+
+# the Windows home as MSYS2 spells it: /<drive letter>/..., forward slashes
+$posixHome = '/' + $HOME.Substring(0, 1).ToLower() + $HOME.Substring(2).Replace('\', '/')
+
+$setup = @'
+retry() { echo "warning: $*" >&2; exit 1; }
+{{ template "fish-setup" }}'@
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ("fish-setup-" + [guid]::NewGuid() + '.sh')
+[IO.File]::WriteAllText($tmp, $setup.Replace("`r`n", "`n") + "`n")
+& $envExe PATH=/ucrt64/bin:/usr/bin MSYSTEM=UCRT64 "HOME=$posixHome" /usr/bin/sh $tmp.Replace('\', '/')
+$rc = $LASTEXITCODE
+Remove-Item -Force -ErrorAction SilentlyContinue $tmp
+
+# --- Windows Terminal: a "fish" profile, the default one ---
+# The fragment adds the profile; only defaultProfile is written in the person's
+# settings.json (JSON with comments, so as text), after one backup.
+$guid = '{7b1f5c0e-3a64-4c55-9d0b-0f5e9a6d2c11}'
+try {
+    $fragment = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\develop-env\fish.json'
+    $commandLine = "`"$envExe`" MSYSTEM=UCRT64 MSYS2_PATH_TYPE=inherit CHERE_INVOKING=1 `"HOME=$posixHome`" /usr/bin/fish -l"
+    $fishProfile = [ordered]@{ guid = $guid; name = 'fish'; commandline = $commandLine; startingDirectory = '%USERPROFILE%'; font = @{ face = 'JetBrainsMono Nerd Font' } }
+    New-Item -ItemType Directory -Force -Path (Split-Path $fragment) | Out-Null
+    [IO.File]::WriteAllText($fragment, (@{ profiles = @($fishProfile) } | ConvertTo-Json -Depth 5))
+    foreach ($f in Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.WindowsTerminal_*\LocalState\settings.json') -ErrorAction SilentlyContinue) {
+        $old = [IO.File]::ReadAllText($f.FullName)
+        $new = ([regex]'("defaultProfile"\s*:\s*)"[^"]*"').Replace($old, "`${1}`"$guid`"", 1)
+        if ($new -eq $old) { continue }
+        $backup = "$($f.FullName).before-fish"
+        if (-not (Test-Path $backup)) { Copy-Item $f.FullName $backup }
+        [IO.File]::WriteAllText($f.FullName, $new)
+    }
+} catch { Stop-Retry "could not make fish the default Windows Terminal profile: $_" }
+
+if ($rc -ne 0) { Stop-Retry 'the fish plugins or prompt were not set up' }
+Clear-RetryMarker
+exit 0
+{{- end }}
