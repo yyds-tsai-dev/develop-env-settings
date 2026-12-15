@@ -209,7 +209,13 @@ EOF
   stub_bw locked
   apply_with "$STUB"
   [ "$status" -eq 0 ]
-  for p in .tmux.conf .bashrc .tcshrc .cshrc .condarc .config/fish .config/git .config/paper-search-mcp .ssh/authorized_keys; do
+  # fish: only a Windows Desktop has it, without the Remote-SSH/tmux file
+  if is_windows; then
+    [ -s "$SB_DEST/.config/fish/config.fish" ]; [ ! -e "$SB_DEST/.config/fish/conf.d/vscode_remote_env.fish" ]
+  else
+    [ ! -e "$SB_DEST/.config/fish" ]
+  fi
+  for p in .tmux.conf .bashrc .tcshrc .cshrc .condarc .config/git .config/paper-search-mcp .ssh/authorized_keys; do
     [ ! -e "$SB_DEST/$p" ] || { echo "server-only $p rendered on a desktop" >&2; false; }
   done
   [ -f "$SB_DEST/.wezterm.lua" ]
@@ -227,6 +233,21 @@ EOF
   done
   grep -qx '\[mcp_servers.openaiDeveloperDocs\]' "$SB_DEST/.codex/config.toml"
   grep -qx 'model = "gpt-6-astra"' "$SB_DEST/.codex/config.toml"
+}
+
+@test "windows desktop: MSYS2 fish with the server's plugins and prompt is the default terminal shell" {
+  f="$(render_for windows run_onchange_after_75-fish.ps1.tmpl)"
+  grep -qF "winget install --id MSYS2.MSYS2 -e" "$f"
+  grep -qF '"defaultProfile"' "$f"
+  grep -qF "ilancosman/tide" "$REPO_ROOT/home/dot_config/fish/fish_plugins"
+  # the same fisher and tide lines as the Server script
+  s="$REPO_ROOT/home/.chezmoiscripts/run_onchange_after_20-fish-plugins.sh.tmpl"
+  grep -qF '{{ template "fish-setup" }}' "$s"
+  grep -qF "fish -c 'fisher update'" "$f"
+  grep -qF "fish -c 'tide configure --auto" "$f"
+  if command -v pwsh >/dev/null 2>&1; then run ps_parse "$f"; echo "$output"; [ "$status" -eq 0 ]; fi
+  # nothing on other systems; WezTerm's default shell is Windows only too
+  [ -z "$(tr -d '[:space:]' < "$(render_for darwin run_onchange_after_75-fish.ps1.tmpl)")" ]
 }
 
 @test "server role does not manage wezterm or ~/.ssh/config" {

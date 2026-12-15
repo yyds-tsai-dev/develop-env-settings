@@ -1,7 +1,7 @@
 // Claude Code status line.
 //
-// Line 1: [model] 🏷 name 📂 project ⚡ branch | ████░░░░░░ 42% 85k | 3h12m [2 sessions]
-// (🏷 name only when the session was named with /rename)
+// Line 1: [model] 🏷 name 📂 project ⚡ branch ▣ tmux | ████░░░░░░ 42% 85k | 3h12m [2 sessions]
+// (🏷 name only when the session was named with /rename, ▣ tmux session only inside tmux)
 // Line 2+: last user message (up to 2 lines).
 //
 // Invoked once per refresh by Claude Code with a JSON payload on stdin.
@@ -30,6 +30,7 @@ const (
 	violet = "\033[38;2;180;142;230m"
 	green  = "\033[38;2;152;195;121m"
 	gray   = "\033[38;2;64;64;64m"
+	dim    = "\033[38;2;140;140;140m"
 
 	ctxGreen = "\033[38;2;108;167;108m"
 	ctxGold  = "\033[38;2;188;155;83m"
@@ -47,10 +48,10 @@ var modelStyles = []struct{ key, color, icon string }{
 
 const (
 	defaultContextWindow = 200_000
-	sessionGap           = 30 * time.Minute // heartbeats further apart start a new interval
-	transcriptTailBytes  = 1 << 20          // scan at most the last 1 MiB of the transcript
-	gitTimeout           = 800 * time.Millisecond
-	maxSessionNameWidth  = 30 // display columns (CJK counts as 2)
+	sessionGap           = 30 * time.Minute       // heartbeats further apart start a new interval
+	transcriptTailBytes  = 1 << 20                // scan at most the last 1 MiB of the transcript
+	cmdTimeout           = 800 * time.Millisecond // git and tmux
+	maxSessionNameWidth  = 30                     // display columns (CJK counts as 2)
 )
 
 // Input is the subset of the Claude Code status-line payload we use.
@@ -114,12 +115,13 @@ func main() {
 	}
 
 	var (
-		branch, hours, userMsg string
-		ctxTokens              int
-		wg                     sync.WaitGroup
+		branch, tmux, hours, userMsg string
+		ctxTokens                    int
+		wg                           sync.WaitGroup
 	)
-	wg.Add(3)
+	wg.Add(4)
 	go func() { defer wg.Done(); branch = gitBranch(in.Workspace.CurrentDir) }()
+	go func() { defer wg.Done(); tmux = tmuxSession() }()
 	go func() {
 		defer wg.Done()
 		updateSession(in.SessionID)
@@ -150,9 +152,9 @@ func main() {
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s[%s]%s 📂 %s%s | %s %s%d%% %s%s | %s%s\n",
+	fmt.Fprintf(&b, "%s[%s]%s 📂 %s%s%s | %s %s%d%% %s%s | %s%s\n",
 		reset, formatModel(in.Model.DisplayName), formatSessionName(in.SessionName),
-		filepath.Base(in.Workspace.CurrentDir), branch,
+		filepath.Base(in.Workspace.CurrentDir), branch, tmux,
 		progressBar(pct), ctxColor(pct), pct, formatTokens(ctxTokens), reset,
 		hours, reset)
 	b.WriteString(userMsg)
@@ -185,7 +187,7 @@ func gitBranch(dir string) string {
 	if dir == "" {
 		return ""
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), cmdTimeout)
 	defer cancel()
 	run := func(args ...string) string {
 		cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir, "--no-optional-locks"}, args...)...)
@@ -203,6 +205,26 @@ func gitBranch(dir string) string {
 		return ""
 	}
 	return " ⚡ " + ref
+}
+
+// tmuxSession returns " ▣ <session>" inside tmux, else "". The pane is named so
+// that the answer is this pane's session, not the last used client's.
+func tmuxSession() string {
+	if os.Getenv("TMUX") == "" {
+		return ""
+	}
+	args := []string{"display-message", "-p"}
+	if pane := os.Getenv("TMUX_PANE"); pane != "" {
+		args = append(args, "-t", pane)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), cmdTimeout)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "tmux", append(args, "#S")...).Output()
+	name := strings.TrimSpace(string(out))
+	if err != nil || name == "" {
+		return ""
+	}
+	return " " + dim + "▣ " + truncate(name, maxSessionNameWidth) + reset
 }
 
 func sessionsDir() (string, error) {

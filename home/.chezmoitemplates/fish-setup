@@ -1,0 +1,22 @@
+{{- /*
+fish-setup: the sh lines that install fisher, sync ~/.config/fish/fish_plugins
+and set the tide prompt. Shared by 20-fish-plugins.sh (Server) and 75-fish.ps1
+(Windows Desktop, through MSYS2's sh). The caller defines `retry MESSAGE`, which
+reports the failure and exits.
+*/ -}}
+fish -c 'functions -q fisher; or begin
+    curl -fsSL --max-time 30 https://raw.githubusercontent.com/jorgebucaran/fisher/main/functions/fisher.fish | source
+    and fisher install jorgebucaran/fisher
+end' || retry "fisher install failed; skipping fish plugins and tide (bin/update retries)"
+fish -c 'fisher update' || retry "fisher update failed; skipping tide (bin/update retries)"
+
+# Flags reproduce the tide_* universal variables captured from the old host:
+# Classic style, dark true-colour bars, slanted separators, sharp heads, flat tails,
+# two-line prompt with a character line, right frame, many icons, transient prompt.
+fish -c 'tide configure --auto --style=Classic --prompt_colors="True color" \
+    --classic_prompt_color=Dark --classic_prompt_separators=Slanted \
+    --powerline_prompt_heads=Sharp --powerline_prompt_tails=Flat \
+    --powerline_prompt_style="Two lines, character" --powerline_right_prompt_frame=Yes \
+    --prompt_connection=Disconnected --prompt_connection_andor_frame_color=Dark \
+    --prompt_spacing=Compact --show_time=No --icons="Many icons" --transient=Yes' \
+    || retry "tide configure failed (bin/update retries)"

@@ -16,6 +16,21 @@ local config = wezterm.config_builder()
 config.font = wezterm.font 'JetBrainsMono Nerd Font'
 -- Colour scheme: Catppuccin Mocha (built into WezTerm).
 config.color_scheme = 'Catppuccin Mocha'
+{{- if eq .chezmoi.os "windows" }}
+
+-- fish (MSYS2, installed by 75-fish) is the shell a tab opens, once it is there.
+-- HOME is the Windows home, as a POSIX path.
+local msys = 'C:/msys64/usr/bin/'
+local fish = io.open(msys .. 'fish.exe', 'rb')
+if fish then
+  fish:close()
+  local home = wezterm.home_dir:gsub('\\', '/'):gsub('^(%a):', function(d) return '/' .. d:lower() end)
+  config.default_prog = {
+    msys .. 'env.exe', 'MSYSTEM=UCRT64', 'MSYS2_PATH_TYPE=inherit', 'CHERE_INVOKING=1', 'HOME=' .. home,
+    '/usr/bin/fish', '-l',
+  }
+end
+{{- end }}
 
 -- SSH domains from the Bitwarden note ssh-hosts (empty while the vault is locked;
 -- unlock and apply again). Connecting attaches the tmux session "wez", which
