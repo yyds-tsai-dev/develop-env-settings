@@ -7,7 +7,7 @@ This repository builds the person's Personal environment on a new machine with o
 - Never run Bootstrap, `chezmoi apply`, `bin/update` or any installer on a home that has `~/.config/develop-env/hold`, or on a Server whose home is shared (NFS) and in use, without the person's explicit go-ahead. Ask first and say which home it is.
 - On a machine that already has a working environment, run `chezmoi diff` and show it to the person before the first apply.
 - Admin rights: a Server has none, so never run `sudo`, `apt` or `dnf`; on macOS never run `sudo` either. Print the commands Bootstrap lists for missing system packages and let the person run them. A Windows Desktop is different (ruling 2026-12-14): elevated `winget` may run there without asking each time. Bootstrap sets up an elevated scheduled task behind one UAC prompt, and `desktop-app-upgrade.ps1` starts it to upgrade machine-wide installs. Only the person can approve a UAC prompt; never try to get around one.
-- On a Windows Desktop an update (the Bootstrap one-liner, or `desktop-app-upgrade.ps1`) closes every running app that has an upgrade: VS Code, the Claude and Codex apps, terminals, Node processes. Tell the person before running it, and never run it from inside a session they would lose.
+- On a Windows Desktop an update (the Bootstrap one-liner, or `desktop-app-upgrade.ps1`) closes every running app that has an upgrade: VS Code, the Claude and Codex apps, terminals, Chrome, Node.js. Tell the person before running it, and never run it from inside a session they would lose.
 - Never put a Secret (API key, password, host address) or an absolute home path in the repository.
 
 ## Bootstrap order
